@@ -1,4 +1,4 @@
-const CACHE_NAME = 'twinsfire-v17';
+const CACHE_NAME = 'twinsfire-v18';
 const SHELL = [
   './',
   './index.html',
@@ -23,6 +23,7 @@ const SHELL = [
   './js/voice-wizard.js',
   './js/views-v2.js',
   './js/machine-lens.js',
+  './js/auth-admin.js',
   './js/cloud.js',
   './js/app.js'
 ];

@@ -170,6 +170,81 @@ export async function syncAll(state, streak) {
   };
 }
 
+export async function getAccessToken(cloud) {
+  if (!isConfigured(cloud)) return '';
+  const sb = await getClient(cloud);
+  const { data } = await sb.auth.getSession();
+  return data.session?.access_token || '';
+}
+
+export async function getMyAccess(cloud) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.rpc('get_my_access');
+  if (error) throw error;
+  return data;
+}
+
+export async function redeemInviteCode(cloud, code, displayName) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.rpc('redeem_invite_code', {
+    p_code: code,
+    p_display_name: displayName || null
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function adminListInvites(cloud) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.rpc('admin_list_invites');
+  if (error) throw error;
+  return data || [];
+}
+
+export async function adminGenerateInvite(cloud, note = '', expiresDays = null) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.rpc('admin_generate_invite', {
+    p_note: note,
+    p_expires_days: expiresDays ? Number(expiresDays) : null
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function adminRevokeInvite(cloud, id) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.rpc('admin_revoke_invite', { p_id: id });
+  if (error) throw error;
+  return data;
+}
+
+export async function adminListMembers(cloud) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.rpc('admin_list_members');
+  if (error) throw error;
+  return data || [];
+}
+
+export async function adminSetMemberStatus(cloud, userId, status) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.rpc('admin_set_member_status', {
+    p_user_id: userId,
+    p_status: status
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function adminRemoveMember(cloud, userId, wipeData = false) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.rpc('admin_remove_member', {
+    p_user_id: userId,
+    p_wipe_data: Boolean(wipeData)
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function listMyLeagues(cloud) {
   const sb = await getClient(cloud);
   const { data, error } = await sb.from('leagues').select('*').order('created_at', { ascending: false });

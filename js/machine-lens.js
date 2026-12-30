@@ -33,15 +33,17 @@ async function fileToBase64(file) {
   return { mimeType: mime, imageBase64: String(dataUrl).split(',')[1] || '' };
 }
 
-export async function identifyMachineWithGemini(file, localApiKey = '') {
+export async function identifyMachineWithGemini(file, localApiKey = '', authToken = '') {
   const { mimeType, imageBase64 } = await fileToBase64(file);
 
   // 1. Intentar primero proxy serverless seguro en Vercel (cero clave expuesta en el navegador)
   if (location.protocol === 'https:' || location.hostname === 'localhost') {
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
       const proxyRes = await fetch('/api/identify-machine', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ imageBase64, mimeType })
       });
       if (proxyRes.ok) return await proxyRes.json();

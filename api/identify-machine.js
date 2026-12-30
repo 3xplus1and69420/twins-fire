@@ -15,6 +15,35 @@ export default async function handler(req, res) {
     });
   }
 
+  // Verificar sesión y membresía activa en Supabase (evita que bots/usuarios suspendidos gasten cuota)
+  const authHeader = req.headers.authorization || req.headers.Authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) {
+    return res.status(401).json({ error: 'AUTH_REQUIRED', message: 'Inicia sesión para identificar máquinas.' });
+  }
+  const sbUrl = process.env.SUPABASE_URL || 'https://warbgiixkzensssrasoz.supabase.co';
+  const sbKey = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_AhYHV5vLb5LrAYrv6JvGZA_LANkqVLi';
+  try {
+    const accessRes = await fetch(`${sbUrl}/rest/v1/rpc/get_my_access`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': sbKey,
+        'Authorization': `Bearer ${token}`
+      },
+      body: '{}'
+    });
+    if (!accessRes.ok) {
+      return res.status(401).json({ error: 'INVALID_SESSION', message: 'Sesión inválida o expirada.' });
+    }
+    const access = await accessRes.json();
+    if (!access || access.status !== 'active') {
+      return res.status(403).json({ error: 'ACCESS_DENIED', message: 'Tu cuenta no tiene acceso activo.' });
+    }
+  } catch {
+    return res.status(502).json({ error: 'AUTH_CHECK_FAILED', message: 'No se pudo verificar tu sesión.' });
+  }
+
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const { imageBase64, mimeType } = body;

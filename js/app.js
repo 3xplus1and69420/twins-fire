@@ -11,11 +11,13 @@ import { migrateState, normalizeSet, workoutsToCSV, mealsToCSV } from './domain.
 import { startTimer, adjustTimer, togglePauseTimer, cancelTimer, restoreTimer, bindTimerLifecycle, setTimerPrefs, vibrate, playCue, isTimerActive } from './timer.js';
 import { renderEquipmentDiagramSVG } from './diagrams.js';
 import { identifyMachineWithGemini } from './machine-lens.js';
+import { renderAuthGate, renderAccessStatusGate, renderAdminView } from './auth-admin.js';
 import * as cloud from './cloud.js';
 
 const mainEl = document.getElementById('mainView');
 const modalRoot = document.getElementById('modalRoot');
 const toastRoot = document.getElementById('toastRoot');
+const authGateEl = document.getElementById('authGate');
 
 let state = defaultState();
 let currentView = 'home';
@@ -40,6 +42,15 @@ let offResults = [];
 let offLoading = false;
 let fullExerciseDb = null;
 let cloudSession = null;
+let myAccess = null;
+let authMode = 'login';
+let authBusy = false;
+let authError = '';
+let pendingInviteCode = (() => { try { return sessionStorage.getItem('tf_pending_code') || ''; } catch { return ''; } })();
+let adminInvites = [];
+let adminMembers = [];
+let adminLoading = false;
+let syncTimer = null;
 let myLeagues = [];
 let activeLeagueId = '';
 let leagueBoard = [];
@@ -77,13 +88,35 @@ function toast(msg, onUndo = null) {
   setTimeout(() => { if (el.isConnected) el.remove(); }, onUndo ? 4800 : 3000);
 }
 
+function userStateKey(uid = cloudSession?.user?.id) {
+  return uid ? `state:${uid}` : 'state';
+}
+function userDraftKey(uid = cloudSession?.user?.id) {
+  return uid ? `activeSessionDraft:${uid}` : 'activeSessionDraft';
+}
+function userAccessKey(uid = cloudSession?.user?.id) {
+  return uid ? `accessCache:${uid}` : 'accessCache';
+}
+function setPendingInvite(code) {
+  pendingInviteCode = String(code || '').trim().toUpperCase();
+  try {
+    if (pendingInviteCode) sessionStorage.setItem('tf_pending_code', pendingInviteCode);
+    else sessionStorage.removeItem('tf_pending_code');
+  } catch {}
+}
+function toggleAdminNav() {
+  const isAdmin = myAccess?.status === 'active' && myAccess?.role === 'admin';
+  document.getElementById('navAdminDesktop')?.classList.toggle('hidden', !isAdmin);
+  document.getElementById('navAdminMobile')?.classList.toggle('hidden', !isAdmin);
+}
+
 async function persistDraft() {
   if (workoutDraft) {
     pendingDraft = workoutDraft;
-    await dbSet('activeSessionDraft', workoutDraft);
+    await dbSet(userDraftKey(), workoutDraft);
   } else {
     pendingDraft = null;
-    await dbSet('activeSessionDraft', null);
+    await dbSet(userDraftKey(), null);
   }
 }
 
@@ -102,8 +135,27 @@ function downloadFile(name, content, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 500);
 }
 
-async function saveState() {
-  await dbSet('state', state);
+function scheduleCloudSync() {
+  if (!navigator.onLine || !cloud.isConfigured(state.cloud) || !cloudSession || myAccess?.status !== 'active') return;
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(async () => {
+    try {
+      const merged = await cloud.syncAll(state, computeStreak(state.workouts));
+      state.workouts = merged.workouts;
+      state.meals = merged.meals;
+      state.routine = merged.routine;
+      state.cloud.lastSync = merged.lastSync;
+      await dbSet(userStateKey(), state);
+      updateSyncBadge();
+    } catch (err) {
+      console.warn('Auto sync:', err?.message || err);
+    }
+  }, 4000);
+}
+
+async function saveState(opts = {}) {
+  await dbSet(userStateKey(), state);
+  if (opts.sync !== false) scheduleCloudSync();
 }
 
 function applyGlassOpacity() {
@@ -124,9 +176,9 @@ function updateSyncBadge() {
   if (!navigator.onLine) {
     dot.className = 'sync-dot offline';
     txt.textContent = 'Sin conexión (offline)';
-  } else if (cloud.isConfigured(state.cloud) && cloudSession) {
+  } else if (cloud.isConfigured(state.cloud) && cloudSession && myAccess?.status === 'active') {
     dot.className = 'sync-dot online';
-    txt.textContent = 'Nube conectada';
+    txt.textContent = `${myAccess.display_name || state.profile.name}${myAccess.role === 'admin' ? ' · Admin' : ''}`;
   } else if (cloud.isConfigured(state.cloud)) {
     dot.className = 'sync-dot';
     txt.textContent = 'Supabase listo (sin sesión)';
@@ -249,6 +301,10 @@ function render() {
   else if (currentView === 'analytics') renderAnalytics();
   else if (currentView === 'nutrition') renderDragNutrition(baseCtx);
   else if (currentView === 'leagues') renderLeagues();
+  else if (currentView === 'admin') {
+    if (myAccess?.role === 'admin') renderAdmin();
+    else setView('home');
+  }
   else if (currentView === 'settings') renderSettings();
 }
 
@@ -1508,7 +1564,8 @@ async function openExercisePickerFn(draft, initialMuscle = 'all') {
 }
 
 function openMachineLensSheet(draft) {
-  const hasKey = Boolean(state.profile.geminiKey);
+  const hasProxy = location.protocol === 'https:' || location.hostname === 'localhost';
+  const hasKey = hasProxy || Boolean(state.profile.geminiKey);
   openModal(`
     <div class="row-between" style="margin-bottom:8px">
       <strong>Identificar máquina por foto</strong>
@@ -1552,7 +1609,8 @@ function openMachineLensSheet(draft) {
     st.textContent = 'Analizando máquina con Gemini Vision...';
     resBox.innerHTML = '';
     try {
-      const info = await identifyMachineWithGemini(file, state.profile.geminiKey);
+      const token = await cloud.getAccessToken(state.cloud).catch(() => '');
+      const info = await identifyMachineWithGemini(file, state.profile.geminiKey, token);
       st.textContent = '';
       resBox.innerHTML = `
         <div class="card card-tight stack" style="gap:8px">
@@ -1993,11 +2051,7 @@ function renderLeagues() {
     } catch (e) { toast('Error al sincronizar: ' + (e.message || e)); }
   });
 
-  document.getElementById('signOutBtn')?.addEventListener('click', async () => {
-    await cloud.signOut(state.cloud);
-    cloudSession = null; myLeagues = []; leagueBoard = [];
-    renderLeagues();
-  });
+  document.getElementById('signOutBtn')?.addEventListener('click', handleLogout);
 
   document.getElementById('createLeagueBtn')?.addEventListener('click', async () => {
     const nm = document.getElementById('newLeagueName').value.trim();
@@ -2078,22 +2132,20 @@ function renderSettings() {
       </section>
 
       <section class="card stack">
-        <div class="card-title"><span>Supabase Cloud (PC ↔ Android + Amigos)</span></div>
-        <label class="field">Project URL
-          <input id="sbUrl" class="mono" placeholder="https://xxxxx.supabase.co" value="${esc(state.cloud.url)}">
-        </label>
-        <label class="field">Anon / Publishable Key
-          <input id="sbKey" class="mono" placeholder="eyJhbGci..." value="${esc(state.cloud.anonKey)}">
-        </label>
+        <div class="card-title"><span>Cuenta y acceso</span><span class="badge ${myAccess?.role === 'admin' ? 'crimson' : 'pine'}">${myAccess?.role === 'admin' ? 'Admin' : 'Miembro'}</span></div>
+        <div class="small muted">${esc(cloudSession?.user?.email || 'Modo local')} · Última sync: ${state.cloud.lastSync ? new Date(state.cloud.lastSync).toLocaleTimeString() : 'pendiente'}</div>
         <div class="row">
-          <button class="btn btn-primary" id="saveCloudBtn">Guardar conexión</button>
-          <button class="btn btn-ghost" id="copySqlBtn">Copiar SQL</button>
+          ${myAccess?.role === 'admin' ? '<button class="btn btn-primary" id="settingsGoAdmin">Panel Admin</button>' : ''}
+          <button class="btn btn-ghost" id="settingsLogoutBtn">Cerrar sesión</button>
         </div>
-        <label class="field">Cámara / IA Gemini (opcional — gratis en aistudio.google.com)
-          <input id="geminiKeyInp" type="password" class="mono" placeholder="AIza..." value="${esc(state.profile.geminiKey || '')}">
-        </label>
-        <div class="small dim">Solo se guarda en este dispositivo. Sirve para identificar máquinas de gimnasio desde una foto.</div>
-        <div class="small dim">La llave <em>anon</em> está diseñada para cliente web y protegida por Row Level Security (RLS) en <span class="mono">supabase/schema.sql</span>.</div>
+        <div style="border-top:1px solid var(--border-hairline);padding-top:10px;margin-top:4px" class="stack">
+          <div class="small muted">Servidor Supabase conectado (<span class="mono">twins-fire</span>). Clave Gemini activa en servidor seguro.</div>
+          <label class="field">Clave Gemini local (opcional, solo respaldo offline)
+            <input id="geminiKeyInp" type="password" class="mono" placeholder="Opcional…" value="${esc(state.profile.geminiKey || '')}">
+          </label>
+          <input type="hidden" id="sbUrl" value="${esc(state.cloud.url)}">
+          <input type="hidden" id="sbKey" value="${esc(state.cloud.anonKey)}">
+        </div>
       </section>
     </div>
 
@@ -2161,6 +2213,8 @@ function renderSettings() {
     await saveState();
     toast(state.profile.geminiKey ? 'Clave Gemini guardada en este dispositivo.' : 'Clave Gemini eliminada.');
   });
+  document.getElementById('settingsGoAdmin')?.addEventListener('click', () => setView('admin'));
+  document.getElementById('settingsLogoutBtn')?.addEventListener('click', handleLogout);
   document.getElementById('saveCloudBtn')?.addEventListener('click', async () => {
     state.cloud.url = document.getElementById('sbUrl').value.trim();
     state.cloud.anonKey = document.getElementById('sbKey').value.trim();
@@ -2227,27 +2281,335 @@ function renderSettings() {
   });
 }
 
-// ===================== BOOTSTRAP =====================
-async function init() {
-  const saved = await dbGet('state', null);
-  state = migrateState(saved, defaultState);
-  // Asegurar que perfiles locales antiguos hereden el proyecto público de Supabase
-  const defCloud = defaultState().cloud;
-  if (!state.cloud?.url || !state.cloud?.anonKey) {
-    state.cloud = { ...(state.cloud || {}), url: defCloud.url, anonKey: defCloud.anonKey };
+// ===================== AUTH GATE & ADMIN =====================
+function showAuthView(kind = 'auth') {
+  document.body.classList.add('auth-locked');
+  toggleAdminNav();
+  if (kind === 'access') {
+    renderAccessStatusGate({
+      root: authGateEl,
+      esc,
+      access: myAccess,
+      pendingCode: pendingInviteCode,
+      busy: authBusy,
+      errorMsg: authError,
+      onRedeem: async ({ code, alias }) => {
+        if (!code) { authError = 'Introduce tu código de invitación.'; showAuthView('access'); return; }
+        authBusy = true; authError = ''; showAuthView('access');
+        try {
+          myAccess = await cloud.redeemInviteCode(state.cloud, code, alias);
+          setPendingInvite('');
+          await dbSet(userAccessKey(), myAccess);
+          authBusy = false; authError = '';
+          toast('Acceso activado. Bienvenido a Twins Fire.');
+          await enterAuthenticatedApp();
+        } catch (e) {
+          authBusy = false;
+          authError = e?.message || 'No se pudo activar el código.';
+          showAuthView('access');
+        }
+      },
+      onSignOut: handleLogout
+    });
+    return;
   }
-  if (!state.routine) {
-    state.routine = generateRoutine(state.profile, 0);
-  }
-  await saveState();
 
-  pendingDraft = await dbGet('activeSessionDraft', null);
+  renderAuthGate({
+    root: authGateEl,
+    esc,
+    mode: authMode,
+    setMode: (m) => { authMode = m; authError = ''; showAuthView('auth'); },
+    pendingCode: pendingInviteCode,
+    busy: authBusy,
+    errorMsg: authError,
+    onLogin: async ({ email, password }) => {
+      if (!email || !password) { authError = 'Completa correo y contraseña.'; showAuthView('auth'); return; }
+      authBusy = true; authError = ''; showAuthView('auth');
+      try {
+        await cloud.signIn(state.cloud, email, password);
+        authBusy = false; authError = '';
+        await verifyAccessAndBoot();
+      } catch (e) {
+        authBusy = false;
+        authError = e?.message || 'Correo o contraseña incorrectos.';
+        showAuthView('auth');
+      }
+    },
+    onSignup: async ({ email, password, alias, code }) => {
+      if (!email || password.length < 6 || !code) {
+        authError = 'Completa correo, contraseña (mín. 6) y código de invitación.';
+        showAuthView('auth'); return;
+      }
+      authBusy = true; authError = '';
+      setPendingInvite(code);
+      showAuthView('auth');
+      try {
+        const res = await cloud.signUp(state.cloud, email, password, alias || 'Agente');
+        if (res?.session) {
+          cloudSession = res.session;
+          myAccess = await cloud.redeemInviteCode(state.cloud, code, alias);
+          setPendingInvite('');
+          await dbSet(userAccessKey(), myAccess);
+          authBusy = false; authError = '';
+          toast('Cuenta creada. Bienvenido a Twins Fire.');
+          await enterAuthenticatedApp();
+        } else {
+          authBusy = false;
+          authMode = 'login';
+          authError = 'Revisa tu correo para confirmar tu cuenta y luego inicia sesión (tu código quedó guardado).';
+          showAuthView('auth');
+        }
+      } catch (e) {
+        authBusy = false;
+        authError = e?.message || 'No se pudo crear la cuenta.';
+        showAuthView('auth');
+      }
+    }
+  });
+}
+
+async function loadUserLocalState(uid) {
+  let saved = await dbGet(userStateKey(uid), null);
+  if (!saved) {
+    // Migrar datos locales previos SOLO al primer usuario que inicie sesión en este navegador
+    const migratedTo = await dbGet('legacyMigratedTo', null);
+    if (!migratedTo) {
+      const legacy = await dbGet('state', null);
+      if (legacy) {
+        saved = legacy;
+        await dbSet('legacyMigratedTo', uid);
+      }
+    }
+  }
+  state = migrateState(saved, defaultState);
+  const defCloud = defaultState().cloud;
+  state.cloud = { ...(state.cloud || {}), url: defCloud.url, anonKey: defCloud.anonKey };
+  if (myAccess?.display_name && myAccess.display_name !== 'Agente' && (!saved?.profile?.name || saved.profile.name === 'Cooper')) {
+    state.profile.name = myAccess.display_name;
+  }
+  if (!state.routine) state.routine = generateRoutine(state.profile, 0);
+  await dbSet(userStateKey(uid), state);
+  pendingDraft = await dbGet(userDraftKey(uid), null);
+}
+
+async function enterAuthenticatedApp() {
+  const uid = cloudSession?.user?.id;
+  await loadUserLocalState(uid);
+  authGateEl.classList.add('hidden');
+  authGateEl.innerHTML = '';
+  document.body.classList.remove('auth-locked');
+  toggleAdminNav();
   applyTheme();
   applyGlassOpacity();
   setTimerPrefs({ haptics: state.profile.haptics !== false, audioCue: Boolean(state.profile.audioCue) });
+  await restoreTimer();
+  render();
+
+  if (navigator.onLine) {
+    try {
+      const merged = await cloud.syncAll(state, computeStreak(state.workouts));
+      state.workouts = merged.workouts;
+      state.meals = merged.meals;
+      state.routine = merged.routine;
+      state.cloud.lastSync = merged.lastSync;
+      await dbSet(userStateKey(uid), state);
+      await refreshCloudData();
+      if (myAccess?.role === 'admin') await loadAdminData();
+      updateSyncBadge();
+      if (currentView !== 'workout') render();
+    } catch (err) {
+      console.warn('Initial sync:', err?.message || err);
+    }
+  }
+}
+
+async function verifyAccessAndBoot() {
+  cloudSession = await cloud.getSession(state.cloud);
+  if (!cloudSession) {
+    myAccess = null;
+    showAuthView('auth');
+    return;
+  }
+  const uid = cloudSession.user.id;
+  if (!navigator.onLine) {
+    const cached = await dbGet(userAccessKey(uid), null);
+    if (cached?.status === 'active') {
+      myAccess = cached;
+      await enterAuthenticatedApp();
+      return;
+    }
+  }
+  try {
+    myAccess = await cloud.getMyAccess(state.cloud);
+    await dbSet(userAccessKey(uid), myAccess);
+  } catch (e) {
+    const cached = await dbGet(userAccessKey(uid), null);
+    if (!navigator.onLine && cached?.status === 'active') {
+      myAccess = cached;
+      await enterAuthenticatedApp();
+      return;
+    }
+    authError = 'No se pudo verificar tu acceso. Intenta iniciar sesión de nuevo.';
+    showAuthView('auth');
+    return;
+  }
+
+  if (myAccess?.status === 'active') {
+    await enterAuthenticatedApp();
+  } else {
+    showAuthView('access');
+  }
+}
+
+async function handleLogout() {
+  if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+  try { await cloud.signOut(state.cloud); } catch {}
+  try { await cancelTimer(); } catch {}
+  cloudSession = null;
+  myAccess = null;
+  myLeagues = [];
+  leagueBoard = [];
+  adminInvites = [];
+  adminMembers = [];
+  workoutDraft = null;
+  pendingDraft = null;
+  const defCloud = defaultState().cloud;
+  state = defaultState();
+  state.cloud = { ...defCloud };
+  currentView = 'home';
+  document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === 'home'));
+  authMode = 'login';
+  authError = '';
+  authBusy = false;
+  showAuthView('auth');
+}
+
+async function loadAdminData() {
+  if (myAccess?.role !== 'admin') return;
+  adminLoading = true;
+  try {
+    const [inv, mem] = await Promise.all([
+      cloud.adminListInvites(state.cloud),
+      cloud.adminListMembers(state.cloud)
+    ]);
+    adminInvites = inv;
+    adminMembers = mem;
+  } catch (e) {
+    toast('Error cargando admin: ' + (e?.message || e));
+  } finally {
+    adminLoading = false;
+  }
+}
+
+function renderAdmin() {
+  renderAdminView({
+    mainEl,
+    esc,
+    invites: adminInvites,
+    members: adminMembers,
+    myUserId: cloudSession?.user?.id,
+    loading: adminLoading,
+    onRefresh: async () => { await loadAdminData(); renderAdmin(); },
+    onGenerateInvite: async ({ note, expiresDays }) => {
+      try {
+        const inv = await cloud.adminGenerateInvite(state.cloud, note, expiresDays);
+        await loadAdminData();
+        renderAdmin();
+        await navigator.clipboard?.writeText(inv.code).catch(() => {});
+        toast(`Código creado y copiado: ${inv.code}`);
+      } catch (e) { toast('Error: ' + (e?.message || e)); }
+    },
+    onRevokeInvite: (id) => {
+      openModal(`
+        <div class="row-between" style="margin-bottom:8px">
+          <strong>¿Revocar este código?</strong>
+          <button class="btn btn-sm btn-ghost" id="mClose">Cancelar</button>
+        </div>
+        <p class="muted" style="margin:0 0 14px">Ya nadie podrá usarlo para registrarse.</p>
+        <div class="row">
+          <button class="btn btn-danger" id="confirmRevokeInv">Sí, revocar</button>
+          <button class="btn btn-ghost" id="cancelRevokeInv">Cancelar</button>
+        </div>
+      `);
+      document.getElementById('mClose').addEventListener('click', closeModal);
+      document.getElementById('cancelRevokeInv').addEventListener('click', closeModal);
+      document.getElementById('confirmRevokeInv').addEventListener('click', async () => {
+        try {
+          await cloud.adminRevokeInvite(state.cloud, id);
+          closeModal();
+          await loadAdminData(); renderAdmin();
+          toast('Código revocado.');
+        } catch (e) { toast('Error: ' + (e?.message || e)); }
+      });
+    },
+    onCopyInvite: async (code) => {
+      await navigator.clipboard?.writeText(code).catch(() => {});
+      toast(`Copiado: ${code}`);
+    },
+    onShareInvite: async (code, note) => {
+      const msg = `Te invité a Twins Fire${note ? ` (${note})` : ''}. Entra a https://twins-fire.vercel.app → "Tengo código" y usa tu código de un solo uso: ${code}`;
+      if (navigator.share) {
+        try { await navigator.share({ title: 'Invitación Twins Fire', text: msg }); return; } catch {}
+      }
+      await navigator.clipboard?.writeText(msg).catch(() => {});
+      toast('Mensaje de invitación copiado.');
+    },
+    onToggleStatus: async (uid, nextStatus, name) => {
+      try {
+        await cloud.adminSetMemberStatus(state.cloud, uid, nextStatus);
+        await loadAdminData(); renderAdmin();
+        toast(nextStatus === 'revoked' ? `${name} suspendido.` : `${name} reactivado.`);
+      } catch (e) { toast('Error: ' + (e?.message || e)); }
+    },
+    onRemoveMember: (uid, name) => {
+      openModal(`
+        <div class="row-between" style="margin-bottom:8px">
+          <strong>Quitar acceso a ${esc(name)}</strong>
+          <button class="btn btn-sm btn-ghost" id="mClose">Cancelar</button>
+        </div>
+        <p class="muted" style="margin:0 0 14px">Se suspende su cuenta y se saca de todas las ligas. Elige si conservas sus registros históricos o los borras de la nube.</p>
+        <div class="stack" style="gap:8px">
+          <button class="btn btn-amber" id="rmKeepBtn">Quitar acceso (conservar historial)</button>
+          <button class="btn btn-danger" id="rmWipeBtn">Quitar acceso y borrar sus datos en la nube</button>
+          <button class="btn btn-ghost" id="rmCancelBtn">Cancelar</button>
+        </div>
+      `);
+      document.getElementById('mClose').addEventListener('click', closeModal);
+      document.getElementById('rmCancelBtn').addEventListener('click', closeModal);
+      document.getElementById('rmKeepBtn').addEventListener('click', async () => {
+        try {
+          await cloud.adminRemoveMember(state.cloud, uid, false);
+          closeModal(); await loadAdminData(); renderAdmin();
+          toast(`${name} fue removido.`);
+        } catch (e) { toast('Error: ' + (e?.message || e)); }
+      });
+      document.getElementById('rmWipeBtn').addEventListener('click', async () => {
+        try {
+          await cloud.adminRemoveMember(state.cloud, uid, true);
+          closeModal(); await loadAdminData(); renderAdmin();
+          toast(`Acceso y datos de ${name} eliminados.`);
+        } catch (e) { toast('Error: ' + (e?.message || e)); }
+      });
+    }
+  });
+}
+
+// ===================== BOOTSTRAP =====================
+async function init() {
+  const defCloud = defaultState().cloud;
+  state = defaultState();
+  state.cloud = { ...defCloud };
+  applyTheme();
+  applyGlassOpacity();
 
   // Wire navigation
-  document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+  document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', async () => {
+    setView(b.dataset.view);
+    if (b.dataset.view === 'admin' && myAccess?.role === 'admin') {
+      await loadAdminData();
+      if (currentView === 'admin') renderAdmin();
+    }
+  }));
 
   // Wire monotonic timer bar
   document.getElementById('restSubBtn')?.addEventListener('click', () => adjustTimer(-15));
@@ -2256,7 +2618,6 @@ async function init() {
   document.getElementById('restStopBtn')?.addEventListener('click', () => cancelTimer());
   window.addEventListener('twinsfire:timer-done', () => toast('Descanso terminado — siguiente serie.'));
   bindTimerLifecycle();
-  await restoreTimer();
 
   // Desktop keyboard shortcuts (focus-guarded so inputs stay untouched!)
   document.addEventListener('keydown', (e) => {
@@ -2266,7 +2627,7 @@ async function init() {
       closeModal();
       return;
     }
-    if (typing) return;
+    if (typing || document.body.classList.contains('auth-locked')) return;
     if (e.code === 'Space' && isTimerActive()) {
       e.preventDefault();
       togglePauseTimer();
@@ -2296,12 +2657,16 @@ async function init() {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
-  render();
   if (cloud.isConfigured(state.cloud)) {
-    refreshCloudData().then(() => {
-      updateSyncBadge();
-      if (currentView === 'leagues') renderLeagues();
-    });
+    document.body.classList.add('auth-locked');
+    await verifyAccessAndBoot();
+  } else {
+    const saved = await dbGet('state', null);
+    state = migrateState(saved, defaultState);
+    if (!state.routine) state.routine = generateRoutine(state.profile, 0);
+    pendingDraft = await dbGet('activeSessionDraft', null);
+    await restoreTimer();
+    render();
   }
 }
 
