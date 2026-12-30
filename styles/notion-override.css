@@ -1132,3 +1132,29 @@ body.auth-locked .voice-sheet-backdrop {
 
 /* Consistencia de tipografía Inter en chips de salsa / comida */
 .chip, .drag-food, select, input, button { font-family: var(--font-sans); }
+
+/* Overrides semánticos WCAG AA para pills de fatiga (Light & Dark, cero azul/neón) */
+.f-pill {
+  background: var(--bg-grouped);
+  border-color: var(--border-hairline);
+  color: var(--text-secondary);
+}
+.f-pill.active-none {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.f-pill.active-mild,
+.f-pill.active-moderate {
+  background: var(--state-warn-bg);
+  border-color: var(--state-warn);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.f-pill.active-severe,
+.f-pill.active-excessive {
+  background: var(--state-alert-bg);
+  border-color: var(--state-alert);
+  color: var(--text-primary);
+  font-weight: 600;
+}

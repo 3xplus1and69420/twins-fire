@@ -13,7 +13,8 @@ export default async function handler(req, res) {
   const max = Math.max(1, Math.min(5, Number(req.query?.max) || 3));
 
   try {
-    const url = `https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(q)}&format=json&pageSize=${max}&resultType=lite&sort=RELEVANCE`;
+    // Europe PMC ordena por relevancia por defecto (no acepta sort=RELEVANCE)
+    const url = `https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(q)}&format=json&pageSize=${max}&resultType=lite`;
     const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (!r.ok) {
       return res.status(502).json({ error: 'EUROPEPMC_SEARCH_FAILED', articles: [] });
