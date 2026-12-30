@@ -1924,24 +1924,23 @@ function showAuthView(kind = 'auth') {
   renderAuthGate({
     root: authGateEl,
     esc,
-    mode: authMode,
-    setMode: (m) => { authMode = m; authError = ''; showAuthView('auth'); },
     pendingCode: pendingInviteCode,
     codeAuthEnabled,
     busy: authBusy,
     errorMsg: authError,
-    onCodeLogin: async ({ code, alias }) => {
+    onCodeLogin: async ({ code, password, alias }) => {
       if (!code) { authError = 'Introduce tu código TF-XXXX-XXXX.'; showAuthView('auth'); return; }
+      if (!password || password.length < 6) { authError = 'La contraseña debe tener al menos 6 caracteres.'; showAuthView('auth'); return; }
       authBusy = true; authError = ''; showAuthView('auth');
       try {
-        const res = await cloud.signInWithCode(state.cloud, code, alias);
+        const res = await cloud.signInWithCode(state.cloud, code, password, alias);
         cloudSession = res.session;
         authBusy = false; authError = '';
-        toast(res.isNew ? 'Cuenta creada. Bienvenido a Twins Fire.' : 'Sesión iniciada con tu código.');
+        toast(res.isNew ? 'Cuenta creada. Bienvenido a Twins Fire.' : 'Sesión iniciada.');
         await verifyAccessAndBoot();
       } catch (e) {
         authBusy = false;
-        authError = e?.message || 'Código inválido o expirado.';
+        authError = e?.message || 'Código o contraseña incorrectos.';
         showAuthView('auth');
       }
     },
@@ -1955,36 +1954,6 @@ function showAuthView(kind = 'auth') {
       } catch (e) {
         authBusy = false;
         authError = e?.message || 'Correo o contraseña incorrectos.';
-        showAuthView('auth');
-      }
-    },
-    onSignup: async ({ email, password, alias, code }) => {
-      if (!email || password.length < 6 || !code) {
-        authError = 'Completa correo, contraseña (mín. 6) y código de invitación.';
-        showAuthView('auth'); return;
-      }
-      authBusy = true; authError = '';
-      setPendingInvite(code);
-      showAuthView('auth');
-      try {
-        const res = await cloud.signUp(state.cloud, email, password, alias || 'Agente');
-        if (res?.session) {
-          cloudSession = res.session;
-          myAccess = await cloud.redeemInviteCode(state.cloud, code, alias);
-          setPendingInvite('');
-          await dbSet(userAccessKey(), myAccess);
-          authBusy = false; authError = '';
-          toast('Cuenta creada. Bienvenido a Twins Fire.');
-          await enterAuthenticatedApp();
-        } else {
-          authBusy = false;
-          authMode = 'login';
-          authError = 'Revisa tu correo para confirmar tu cuenta y luego inicia sesión (tu código quedó guardado).';
-          showAuthView('auth');
-        }
-      } catch (e) {
-        authBusy = false;
-        authError = e?.message || 'No se pudo crear la cuenta.';
         showAuthView('auth');
       }
     }

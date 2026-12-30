@@ -40,112 +40,91 @@ function bindInviteMask(inp) {
 }
 
 export function renderAuthGate({
-  root, esc, mode, setMode, pendingCode, codeAuthEnabled = false, onCodeLogin, onLogin, onSignup, busy, errorMsg
+  root, esc, pendingCode, codeAuthEnabled = false, onCodeLogin, onLogin, busy, errorMsg
 }) {
   root.classList.remove('hidden');
-  if (codeAuthEnabled) {
-    root.innerHTML = `
-      <div class="auth-card" role="region" aria-label="Acceso a Twins Fire con código">
-        <div class="auth-brand">
-          <img src="./assets/logo.svg" alt="Twins Fire">
-          <div>
-            <div class="brand-title" style="font-size:24px">TWINS FIRE</div>
-            <div class="small muted">Acceso privado solo con código</div>
-          </div>
-        </div>
-
-        <form id="codeAuthForm" class="stack" style="gap:12px" novalidate>
-          <label class="field">Tu código personal
-            <input id="authCode" type="text" class="mono" maxlength="12" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:0.08em;font-size:17px;text-align:center" placeholder="TF-XXXX-XXXX" value="${esc(formatInviteCode(pendingCode || ''))}" autocomplete="off" required>
-            <span class="small dim" style="text-transform:none;letter-spacing:0;margin-top:2px">Escribe corrido; los guiones se añaden solos. Tu sesión queda guardada.</span>
-          </label>
-          <label class="field">Alias (solo la primera vez)
-            <input id="authAlias" type="text" maxlength="40" autocomplete="nickname" placeholder="Ej. Cooper">
-          </label>
-
-          ${errorMsg ? `<div class="auth-error" role="alert">${esc(errorMsg)}</div>` : ''}
-
-          <button type="submit" class="btn btn-primary" style="width:100%;min-height:46px" ${busy ? 'disabled' : ''}>
-            ${busy ? 'Verificando…' : 'Entrar con mi código'}
-          </button>
-        </form>
-
-        <p class="small dim" style="margin:0;text-align:center">
-          Sin correos ni contraseñas. Usa el mismo código en PC y Android para recuperar tus rutinas e historial.
-        </p>
-      </div>
-    `;
-    bindInviteMask(root.querySelector('#authCode'));
-    root.querySelector('#codeAuthForm')?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const code = normalizeInviteOnSubmit(root.querySelector('#authCode')?.value || '');
-      const alias = root.querySelector('#authAlias')?.value.trim() || '';
-      onCodeLogin?.({ code, alias });
-    });
-    return;
-  }
-
   root.innerHTML = `
-    <div class="auth-card" role="region" aria-label="Acceso a Twins Fire">
+    <div class="auth-card" role="region" aria-label="Acceso a Twins Fire con código y contraseña">
       <div class="auth-brand">
         <img src="./assets/logo.svg" alt="Twins Fire">
         <div>
           <div class="brand-title" style="font-size:24px">TWINS FIRE</div>
-          <div class="small muted">Acceso privado por invitación</div>
+          <div class="small muted">Acceso privado · código y contraseña</div>
         </div>
       </div>
 
-      <div class="seg-ctrl" role="tablist" aria-label="Tipo de acceso">
-        <button type="button" role="tab" aria-selected="${mode === 'login'}" class="${mode === 'login' ? 'active' : ''}" id="authTabLogin">Entrar</button>
-        <button type="button" role="tab" aria-selected="${mode === 'signup'}" class="${mode === 'signup' ? 'active' : ''}" id="authTabSignup">Tengo código</button>
-      </div>
+      <form id="codeAuthForm" class="stack" style="gap:12px" novalidate>
+        <label class="field">Código de acceso
+          <input id="authCode" type="text" class="mono" maxlength="12" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:0.08em;font-size:17px;text-align:center" placeholder="TF-XXXX-XXXX" value="${esc(formatInviteCode(pendingCode || ''))}" autocomplete="off" required>
+          <span class="small dim" style="text-transform:none;letter-spacing:0;margin-top:2px">Escribe corrido; los guiones se ponen solos.</span>
+        </label>
 
-      <form id="authForm" class="stack" style="gap:12px" novalidate>
-        ${mode === 'signup' ? `
-          <label class="field">Tu alias / nombre
-            <input id="authAlias" type="text" maxlength="40" autocomplete="nickname" placeholder="Ej. Carlos" required>
-          </label>
-          <label class="field">Código de un solo uso
-            <input id="authCode" type="text" class="mono" maxlength="12" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:0.08em" placeholder="TF-XXXX-XXXX" value="${esc(formatInviteCode(pendingCode || ''))}" autocomplete="off" required>
-            <span class="small dim" style="text-transform:none;letter-spacing:0;margin-top:2px">Escribe corrido (ej. TF8K2M9Q4R); los guiones se añaden solos.</span>
-          </label>
-        ` : ''}
-        <label class="field">Correo electrónico
-          <input id="authEmail" type="email" autocomplete="email" placeholder="tu@correo.com" required>
-        </label>
         <label class="field">Contraseña
-          <input id="authPassword" type="password" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" placeholder="${mode === 'signup' ? 'Mínimo 6 caracteres' : '••••••'}" required>
+          <div class="row" style="gap:6px;flex-wrap:nowrap">
+            <input id="authCodePassword" type="password" autocomplete="current-password" placeholder="Mínimo 6 caracteres" style="flex:1;min-height:44px" required>
+            <button type="button" class="btn btn-sm btn-ghost" id="toggleCodePass" style="min-height:44px;min-width:60px" aria-label="Mostrar u ocultar contraseña">Ver</button>
+          </div>
+          <span class="small dim" style="text-transform:none;letter-spacing:0;margin-top:2px">Si el código es nuevo, esa será tu contraseña.</span>
         </label>
+
+        <label class="field">Alias (opcional, solo la primera vez)
+          <input id="authAlias" type="text" maxlength="40" autocomplete="nickname" placeholder="Ej. Cooper">
+        </label>
+
+        ${!codeAuthEnabled ? `
+          <div class="small" style="padding:9px 11px;border-radius:var(--radius-block);border:1px solid var(--border-strong);background:var(--bg-grouped);color:var(--text-secondary)">
+            Falta activar <strong>SUPABASE_SERVICE_ROLE_KEY</strong> (o <strong>SUPABASE_SECRET_KEY</strong>) en Vercel para habilitar el acceso directo sin correo.
+          </div>
+        ` : ''}
 
         ${errorMsg ? `<div class="auth-error" role="alert">${esc(errorMsg)}</div>` : ''}
 
         <button type="submit" class="btn btn-primary" style="width:100%;min-height:46px" ${busy ? 'disabled' : ''}>
-          ${busy ? 'Verificando…' : (mode === 'signup' ? 'Crear cuenta y entrar' : 'Iniciar sesión')}
+          ${busy ? 'Verificando…' : 'Entrar'}
         </button>
       </form>
 
       <p class="small dim" style="margin:0;text-align:center">
-        ${mode === 'signup'
-          ? 'Cada código funciona una sola vez y crea tu perfil con estadísticas independientes.'
-          : '¿Eres nuevo? Pide un código único al administrador y elige "Tengo código".'}
+        Sin correos ni links de confirmación. Usa el mismo código y contraseña en PC y Android.
       </p>
+
+      ${!codeAuthEnabled ? `
+        <details style="margin-top:4px;border-top:1px solid var(--border-hairline);padding-top:10px">
+          <summary class="small muted" style="cursor:pointer;text-align:center;list-style:none">Acceso temporal (cuentas ya creadas con correo)</summary>
+          <form id="legacyLoginForm" class="stack" style="gap:10px;margin-top:10px" novalidate>
+            <label class="field">Correo
+              <input id="authEmail" type="email" autocomplete="email" placeholder="tu@correo.com" required>
+            </label>
+            <label class="field">Contraseña
+              <input id="authPassword" type="password" autocomplete="current-password" placeholder="••••••" required>
+            </label>
+            <button type="submit" class="btn btn-ghost" style="width:100%;min-height:44px" ${busy ? 'disabled' : ''}>Iniciar sesión temporal</button>
+          </form>
+        </details>
+      ` : ''}
     </div>
   `;
 
   bindInviteMask(root.querySelector('#authCode'));
-  root.querySelector('#authTabLogin')?.addEventListener('click', () => setMode('login'));
-  root.querySelector('#authTabSignup')?.addEventListener('click', () => setMode('signup'));
-  root.querySelector('#authForm')?.addEventListener('submit', (e) => {
+  root.querySelector('#toggleCodePass')?.addEventListener('click', (e) => {
+    const inp = root.querySelector('#authCodePassword');
+    if (!inp) return;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    e.currentTarget.textContent = show ? 'Ocultar' : 'Ver';
+  });
+  root.querySelector('#codeAuthForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = normalizeInviteOnSubmit(root.querySelector('#authCode')?.value || '');
+    const password = root.querySelector('#authCodePassword')?.value || '';
+    const alias = root.querySelector('#authAlias')?.value.trim() || '';
+    onCodeLogin?.({ code, password, alias });
+  });
+  root.querySelector('#legacyLoginForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const email = root.querySelector('#authEmail')?.value.trim() || '';
     const password = root.querySelector('#authPassword')?.value || '';
-    if (mode === 'signup') {
-      const alias = root.querySelector('#authAlias')?.value.trim() || '';
-      const code = normalizeInviteOnSubmit(root.querySelector('#authCode')?.value || '');
-      onSignup({ email, password, alias, code });
-    } else {
-      onLogin({ email, password });
-    }
+    onLogin?.({ email, password });
   });
 }
 

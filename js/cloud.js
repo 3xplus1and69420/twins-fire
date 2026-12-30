@@ -59,15 +59,15 @@ export async function checkCodeAuthEnabled() {
   }
 }
 
-export async function signInWithCode(cloud, code, alias = '') {
+export async function signInWithCode(cloud, code, password, alias = '') {
   const res = await fetch('/api/code-auth', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code, alias })
+    body: JSON.stringify({ code, password, alias })
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.access_token || !data?.refresh_token) {
-    throw new Error(data?.message || data?.error || 'Código inválido.');
+    throw new Error(data?.message || data?.error || 'Código o contraseña inválidos.');
   }
   const sb = await getClient(cloud);
   const { data: setRes, error } = await sb.auth.setSession({

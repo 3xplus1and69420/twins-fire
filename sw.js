@@ -1,4 +1,4 @@
-const CACHE_NAME = 'twinsfire-v35';
+const CACHE_NAME = 'twinsfire-v36';
 const MEDIA_CACHE = 'twinsfire-media-v1';
 const MAX_MEDIA_ENTRIES = 80;
 
