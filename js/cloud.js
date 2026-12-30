@@ -14,7 +14,7 @@ async function getClient(cloud) {
   if (client && loadedKey === sig) return client;
   const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
   client = createClient(cloud.url.trim(), cloud.anonKey.trim(), {
-    auth: { persistSession: true, autoRefreshToken: true }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
   loadedKey = sig;
   return client;
@@ -32,7 +32,10 @@ export async function signUp(cloud, email, password, displayName) {
   const { data, error } = await sb.auth.signUp({
     email: email.trim(),
     password,
-    options: { data: { display_name: displayName || 'Agente' } }
+    options: {
+      emailRedirectTo: `${window.location.origin}/`,
+      data: { display_name: displayName || 'Agente' }
+    }
   });
   if (error) throw error;
   return data;
