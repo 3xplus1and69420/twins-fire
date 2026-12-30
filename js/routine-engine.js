@@ -1,4 +1,6 @@
-// Generador individualizado de rutinas factibles según estilo de vida, equipo y limitaciones.
+// Motor determinista de rutinas basado en evidencia científica (sin selección aleatoria).
+// Referencias: ACSM Position Stand (2009), Schoenfeld et al. (2017, J. Sports Sci.),
+// AHA/ACSM Resistance Training in Hypertension & Diabetes, WHO (2020) Physical Activity Guidelines.
 import { CURATED_EXERCISES } from '../data/exercises-es.js';
 import { DAY_FULL } from './db.js';
 
@@ -25,7 +27,7 @@ const SPLIT_TEMPLATES = {
   },
   legs: {
     label: 'Pierna + Glúteo',
-    patterns: ['squat', 'hinge', 'quad_iso', 'ham_iso', 'calves', 'core']
+    patterns: ['squat', 'hinge', 'quad_iso', 'ham_iso', 'calves', 'core', 'cardio']
   },
   cardio: {
     label: 'Cardio & Core',
@@ -33,23 +35,209 @@ const SPLIT_TEMPLATES = {
   }
 };
 
+// Orden de prioridad biomecánica basado en estímulo/fatiga (SFR), estabilidad y evidencia.
+// Bloque A = selección principal óptima; Bloque B = variación biomecánica equivalente (nunca al azar).
+const GOAL_PREFS = {
+  gain: {
+    label: 'Hipertrofia',
+    repsCompound: '8-12',
+    repsIso: '10-15',
+    rir: '1–2 RIR',
+    restScale: 1.0,
+    sources: [
+      'Schoenfeld et al. (2017): ≥10 series/músculo/semana y frecuencia ≥2× maximizan hipertrofia.',
+      'ACSM (2009): compuestos multiarticulares al inicio, 8–12 reps, descansos de 90–150 s en básicos.'
+    ],
+    priority: {
+      push_h: ['Incline_Dumbbell_Press', 'Dumbbell_Bench_Press', 'Barbell_Bench_Press_-_Medium_Grip', 'Leverage_Incline_Chest_Press', 'Machine_Bench_Press', 'Pushups', 'Dips_-_Chest_Version'],
+      push_v: ['Machine_Shoulder_Military_Press', 'Dumbbell_Shoulder_Press', 'Barbell_Shoulder_Press', 'Handstand_Push-Ups'],
+      pull_v: ['Wide-Grip_Lat_Pulldown', 'Pullups', 'Chin-Up'],
+      pull_h: ['Seated_Cable_Rows', 'Dumbbell_Incline_Row', 'Leverage_Iso_Row', 'One-Arm_Dumbbell_Row', 'Bent_Over_Barbell_Row', 'Inverted_Row'],
+      push_iso: ['Cable_Crossover', 'Butterfly'],
+      pull_iso: ['Face_Pull'],
+      delts_iso: ['Cable_Seated_Lateral_Raise', 'Side_Lateral_Raise'],
+      biceps: ['Cable_Hammer_Curls_-_Rope_Attachment', 'Dumbbell_Bicep_Curl', 'EZ-Bar_Curl', 'Hammer_Curls', 'Barbell_Curl'],
+      triceps: ['Triceps_Pushdown', 'Dumbbell_One-Arm_Triceps_Extension', 'Lying_Triceps_Press', 'Push-Ups_-_Close_Triceps_Position', 'Bench_Dips'],
+      squat: ['Leg_Press', 'Barbell_Full_Squat', 'Goblet_Squat', 'Dumbbell_Lunges', 'Bodyweight_Walking_Lunge', 'Bodyweight_Squat'],
+      hinge: ['Romanian_Deadlift', 'Stiff-Legged_Dumbbell_Deadlift', 'Barbell_Hip_Thrust', 'Barbell_Deadlift', 'Butt_Lift_Bridge'],
+      quad_iso: ['Leg_Extensions'],
+      ham_iso: ['Seated_Leg_Curl', 'Lying_Leg_Curls'],
+      calves: ['Standing_Calf_Raises', 'Standing_Dumbbell_Calf_Raise'],
+      core: ['Cable_Crunch', 'Ab_Crunch_Machine', 'Hanging_Leg_Raise', 'Dead_Bug', 'Plank'],
+      cardio: ['Walking_Treadmill', 'Bicycling_Stationary', 'Elliptical_Trainer', 'Rowing_Stationary', 'Rope_Jumping', 'Jogging_Treadmill', 'Jumping_Jacks']
+    }
+  },
+  lose: {
+    label: 'Pérdida de grasa',
+    repsCompound: '8-12',
+    repsIso: '12-15',
+    rir: '2 RIR',
+    restScale: 0.85,
+    sources: [
+      'ACSM (2009) & WHO (2020): priorizar fuerza multiarticular para preservar masa magra + gasto aeróbico.',
+      'AHA: combinar trabajo de grandes grupos musculares con cardio moderado/interválico.'
+    ],
+    priority: {
+      push_h: ['Dumbbell_Bench_Press', 'Barbell_Bench_Press_-_Medium_Grip', 'Machine_Bench_Press', 'Pushups', 'Incline_Dumbbell_Press'],
+      push_v: ['Dumbbell_Shoulder_Press', 'Machine_Shoulder_Military_Press', 'Barbell_Shoulder_Press', 'Handstand_Push-Ups'],
+      pull_v: ['Wide-Grip_Lat_Pulldown', 'Chin-Up', 'Pullups'],
+      pull_h: ['Seated_Cable_Rows', 'One-Arm_Dumbbell_Row', 'Bent_Over_Barbell_Row', 'Leverage_Iso_Row', 'Inverted_Row'],
+      push_iso: ['Cable_Crossover', 'Butterfly'],
+      pull_iso: ['Face_Pull'],
+      delts_iso: ['Side_Lateral_Raise', 'Cable_Seated_Lateral_Raise'],
+      biceps: ['Dumbbell_Bicep_Curl', 'Hammer_Curls', 'Barbell_Curl', 'Cable_Hammer_Curls_-_Rope_Attachment'],
+      triceps: ['Triceps_Pushdown', 'Push-Ups_-_Close_Triceps_Position', 'Bench_Dips', 'Lying_Triceps_Press'],
+      squat: ['Goblet_Squat', 'Leg_Press', 'Barbell_Full_Squat', 'Bodyweight_Walking_Lunge', 'Dumbbell_Lunges', 'Bodyweight_Squat'],
+      hinge: ['Stiff-Legged_Dumbbell_Deadlift', 'Barbell_Hip_Thrust', 'Romanian_Deadlift', 'Butt_Lift_Bridge', 'Barbell_Deadlift'],
+      quad_iso: ['Leg_Extensions'],
+      ham_iso: ['Lying_Leg_Curls', 'Seated_Leg_Curl'],
+      calves: ['Standing_Calf_Raises', 'Standing_Dumbbell_Calf_Raise'],
+      core: ['Plank', 'Dead_Bug', 'Cable_Crunch', 'Hanging_Leg_Raise', 'Ab_Crunch_Machine'],
+      cardio: ['Rope_Jumping', 'Rowing_Stationary', 'Walking_Treadmill', 'Bicycling_Stationary', 'Elliptical_Trainer', 'Jogging_Treadmill', 'Jumping_Jacks']
+    }
+  },
+  recomp: {
+    label: 'Recomposición',
+    repsCompound: '8-12',
+    repsIso: '12-15',
+    rir: '1–2 RIR',
+    restScale: 0.95,
+    sources: [
+      'Schoenfeld et al. (2017): volumen equilibrado con frecuencia 2×/semana y sobrecarga progresiva.',
+      'ACSM (2009): balance empuje/tirón/pierna en 8–12 repeticiones.'
+    ],
+    priority: {
+      push_h: ['Dumbbell_Bench_Press', 'Incline_Dumbbell_Press', 'Barbell_Bench_Press_-_Medium_Grip', 'Machine_Bench_Press', 'Pushups'],
+      push_v: ['Dumbbell_Shoulder_Press', 'Machine_Shoulder_Military_Press', 'Barbell_Shoulder_Press', 'Handstand_Push-Ups'],
+      pull_v: ['Wide-Grip_Lat_Pulldown', 'Pullups', 'Chin-Up'],
+      pull_h: ['Seated_Cable_Rows', 'One-Arm_Dumbbell_Row', 'Dumbbell_Incline_Row', 'Leverage_Iso_Row', 'Inverted_Row'],
+      push_iso: ['Cable_Crossover', 'Butterfly'],
+      pull_iso: ['Face_Pull'],
+      delts_iso: ['Side_Lateral_Raise', 'Cable_Seated_Lateral_Raise'],
+      biceps: ['Dumbbell_Bicep_Curl', 'Hammer_Curls', 'EZ-Bar_Curl', 'Cable_Hammer_Curls_-_Rope_Attachment'],
+      triceps: ['Triceps_Pushdown', 'Push-Ups_-_Close_Triceps_Position', 'Dumbbell_One-Arm_Triceps_Extension', 'Lying_Triceps_Press'],
+      squat: ['Goblet_Squat', 'Leg_Press', 'Barbell_Full_Squat', 'Bodyweight_Walking_Lunge', 'Bodyweight_Squat'],
+      hinge: ['Romanian_Deadlift', 'Stiff-Legged_Dumbbell_Deadlift', 'Barbell_Hip_Thrust', 'Butt_Lift_Bridge'],
+      quad_iso: ['Leg_Extensions'],
+      ham_iso: ['Seated_Leg_Curl', 'Lying_Leg_Curls'],
+      calves: ['Standing_Calf_Raises', 'Standing_Dumbbell_Calf_Raise'],
+      core: ['Plank', 'Dead_Bug', 'Cable_Crunch', 'Hanging_Leg_Raise', 'Ab_Crunch_Machine'],
+      cardio: ['Walking_Treadmill', 'Bicycling_Stationary', 'Rope_Jumping', 'Elliptical_Trainer', 'Rowing_Stationary', 'Jumping_Jacks']
+    }
+  },
+  endurance: {
+    label: 'Resistencia',
+    repsCompound: '12-20',
+    repsIso: '15-20',
+    rir: '2–3 RIR',
+    restScale: 0.72,
+    sources: [
+      'WHO (2020) & ACSM: base aeróbica (150–300 min/sem moderada o 75–150 min vigorosa) + fuerza de resistencia.',
+      'ACSM (2009): 12–20 reps con descansos cortos (45–75 s) mejoran resistencia muscular local.'
+    ],
+    priority: {
+      push_h: ['Pushups', 'Incline_Push-Up', 'Machine_Bench_Press', 'Dumbbell_Bench_Press'],
+      push_v: ['Dumbbell_Shoulder_Press', 'Machine_Shoulder_Military_Press', 'Handstand_Push-Ups'],
+      pull_v: ['Wide-Grip_Lat_Pulldown', 'Chin-Up', 'Pullups'],
+      pull_h: ['Inverted_Row', 'Seated_Cable_Rows', 'One-Arm_Dumbbell_Row', 'Leverage_Iso_Row'],
+      push_iso: ['Cable_Crossover', 'Butterfly'],
+      pull_iso: ['Face_Pull'],
+      delts_iso: ['Side_Lateral_Raise', 'Cable_Seated_Lateral_Raise'],
+      biceps: ['Cable_Hammer_Curls_-_Rope_Attachment', 'Hammer_Curls', 'Dumbbell_Bicep_Curl'],
+      triceps: ['Triceps_Pushdown', 'Bench_Dips', 'Push-Ups_-_Close_Triceps_Position'],
+      squat: ['Bodyweight_Squat', 'Bodyweight_Walking_Lunge', 'Goblet_Squat', 'Leg_Press'],
+      hinge: ['Butt_Lift_Bridge', 'Stiff-Legged_Dumbbell_Deadlift', 'Barbell_Hip_Thrust'],
+      quad_iso: ['Leg_Extensions'],
+      ham_iso: ['Seated_Leg_Curl', 'Lying_Leg_Curls'],
+      calves: ['Standing_Dumbbell_Calf_Raise', 'Standing_Calf_Raises'],
+      core: ['Plank', 'Dead_Bug', 'Cable_Crunch'],
+      cardio: ['Rope_Jumping', 'Rowing_Stationary', 'Jogging_Treadmill', 'Bicycling_Stationary', 'Elliptical_Trainer', 'Walking_Treadmill', 'Jumping_Jacks']
+    }
+  }
+};
+
 function assignSplit(activeIndices) {
   const n = activeIndices.length;
-  if (n === 0) return [];
-  if (n === 1) return ['full'];
-  if (n === 2) return ['full', 'full'];
-  if (n === 3) return ['full', 'full', 'full'];
-  if (n === 4) return ['upper', 'lower', 'upper', 'lower'];
-  if (n === 5) return ['upper', 'lower', 'push', 'pull', 'legs'];
-  if (n === 6) return ['push', 'pull', 'legs', 'push', 'pull', 'legs'];
-  return ['push', 'pull', 'legs', 'cardio', 'upper', 'lower', 'cardio'];
+  if (n === 0) return { keys: [], reason: 'Sin días activos seleccionados.' };
+  if (n <= 3) {
+    return {
+      keys: Array(n).fill('full'),
+      reason: `Frecuencia ${n}×/sem Full Body (óptimo según Schoenfeld et al. 2017 para repartir volumen con recuperación de 48 h).`
+    };
+  }
+  if (n === 4) {
+    return {
+      keys: ['upper', 'lower', 'upper', 'lower'],
+      reason: 'Split Torso / Pierna 2×/sem: cada grupo muscular recibe estímulo dos veces por semana con bajo volumen basura.'
+    };
+  }
+  if (n === 5) {
+    return {
+      keys: ['upper', 'lower', 'push', 'pull', 'legs'],
+      reason: 'Split Torso/Pierna + PPL (2×/sem): distribuye 10–16 series semanales por grupo muscular.'
+    };
+  }
+  if (n === 6) {
+    return {
+      keys: ['push', 'pull', 'legs', 'push', 'pull', 'legs'],
+      reason: 'Split Push/Pull/Legs 2×/sem: alta frecuencia con recuperación de 72 h entre sesiones iguales.'
+    };
+  }
+  return {
+    keys: ['push', 'pull', 'legs', 'cardio', 'upper', 'lower', 'cardio'],
+    reason: '6 días de fuerza alternada + 1 día de recuperación aeróbica (WHO 2020).'
+  };
+}
+
+function normalizeInjuries(injuries = [], pathologies = []) {
+  const s = new Set((injuries || []).map((x) => (x === 'back' ? 'lower_back' : x)));
+  const patSet = new Set(pathologies || []);
+  if (patSet.has('hernia')) s.add('lower_back');
+  return s;
+}
+
+function buildClinicalProfile(profile) {
+  const patSet = new Set(profile.pathologies || []);
+  const notes = [];
+  const hasCardioRisk = patSet.has('hta') || patSet.has('cardiac');
+  const hasDiabetes = patSet.has('diabetes');
+  const hasAsthma = patSet.has('asthma');
+  const hasArthritis = patSet.has('arthritis');
+  const hasHernia = patSet.has('hernia');
+  const blockedIds = new Set();
+
+  if (hasCardioRisk) {
+    notes.push('HTA / Cardiopatía (ACSM/AHA): rango 10–15 reps, descanso mínimo 90–120 s, esfuerzo moderado (RIR 3) y prohibida la maniobra de Valsalva (exhala al levantar).');
+    blockedIds.add('Handstand_Push-Ups');
+    blockedIds.add('Barbell_Deadlift');
+  }
+  if (hasDiabetes) {
+    notes.push('Diabetes / RI (ACSM/ADA): prioriza grandes grupos musculares + bloque aeróbico para mejorar captación de glucosa.');
+  }
+  if (hasHernia) {
+    notes.push('Hernia discal / lumbar: se evitan cargas axiales pesadas en columna y se priorizan máquinas con soporte o calistenia controlada.');
+    blockedIds.add('Barbell_Full_Squat');
+    blockedIds.add('Barbell_Deadlift');
+    blockedIds.add('Romanian_Deadlift');
+    blockedIds.add('Bent_Over_Barbell_Row');
+    blockedIds.add('Barbell_Shoulder_Press');
+    blockedIds.add('Hanging_Leg_Raise');
+  }
+  if (hasArthritis) {
+    notes.push('Artrosis / articular: se priorizan movimientos guiados, estables y cardio de bajo impacto.');
+  }
+  if (hasAsthma) {
+    notes.push('Asma / respiratoria: descansos ≥75 s y ritmo aeróbico progresivo con calentamiento previo.');
+  }
+
+  return { hasCardioRisk, hasDiabetes, hasAsthma, hasArthritis, hasHernia, blockedIds, notes };
 }
 
 function estimateMinutes(items) {
   let total = 5; // calentamiento breve
   for (const it of items) {
     if (it.cardio) {
-      total += parseInt(it.targetReps, 10) || 15;
+      total += parseInt(it.targetReps, 10) || 12;
     } else {
       const rest = it.rest || 75;
       total += it.targetSets * ((40 + rest) / 60);
@@ -58,30 +246,138 @@ function estimateMinutes(items) {
   return Math.round(total);
 }
 
-function pickExerciseForPattern(pat, eqSet, injSet, usedIds, variantSeed) {
-  const safe = (ex) => !ex.avoid.some((a) => injSet.has(a));
-  let pool = CURATED_EXERCISES.filter((ex) => ex.pat === pat && eqSet.has(ex.e) && safe(ex));
-  if (!pool.length) {
-    // Fallback a calistenia segura o cualquier equipo permitido del mismo patrón
-    pool = CURATED_EXERCISES.filter((ex) => ex.pat === pat && safe(ex) && ex.e === 'calisthenics');
+function isExerciseSafe(ex, injSet, clinical) {
+  if (clinical.blockedIds.has(ex.id)) return false;
+  if ((ex.avoid || []).some((a) => injSet.has(a))) return false;
+  return true;
+}
+
+function scoreExercise(ex, { goalSpec, eqSet, level, clinical, preferredSet }) {
+  let score = 0;
+  if (preferredSet.has(ex.id)) score += 1000;
+
+  // Prioridad científica explícita según objetivo y patrón
+  const list = goalSpec.priority[ex.pat] || [];
+  const idx = list.indexOf(ex.id);
+  score += idx >= 0 ? (100 - idx * 10) : 10;
+
+  // Preferencia por nivel (ACSM: principiante → mayor estabilidad; avanzado → peso libre/compuestos)
+  if (level === 'beginner') {
+    if (ex.e === 'machine' || ex.e === 'calisthenics') score += 8;
+  } else if (level === 'advanced' && ex.compound) {
+    score += 5;
   }
+
+  // Adaptación clínica
+  if (clinical.hasArthritis || clinical.hasCardioRisk) {
+    if (ex.e === 'machine' || ex.id === 'Elliptical_Trainer' || ex.id === 'Bicycling_Stationary' || ex.id === 'Walking_Treadmill') score += 12;
+  }
+  if (clinical.hasDiabetes && ex.compound) {
+    score += 8;
+  }
+
+  // Equipo estricto
+  if (!eqSet.has(ex.e)) score -= 500;
+  return score;
+}
+
+function pickExerciseForPattern(pat, ctx, usedIds, blockIdx) {
+  const { eqSet, injSet, clinical, preferredSet } = ctx;
+  // Filtro estricto por equipo del usuario (solo añade preferencia explícita si es segura)
+  let pool = CURATED_EXERCISES.filter((ex) =>
+    ex.pat === pat &&
+    (eqSet.has(ex.e) || preferredSet.has(ex.id)) &&
+    isExerciseSafe(ex, injSet, clinical)
+  );
+  // Si el usuario tiene lesiones y no hay opción en su equipo exacto, buscar solo calistenia segura
   if (!pool.length) {
-    pool = CURATED_EXERCISES.filter((ex) => ex.pat === pat && eqSet.has(ex.e));
+    pool = CURATED_EXERCISES.filter((ex) =>
+      ex.pat === pat &&
+      ex.e === 'calisthenics' &&
+      isExerciseSafe(ex, injSet, clinical)
+    );
   }
   if (!pool.length) return null;
 
-  // Variar entre días evitando repetir inmediatamente si hay opciones
-  const fresh = pool.filter((ex) => !usedIds.has(ex.id));
-  const finalPool = fresh.length ? fresh : pool;
-  return finalPool[variantSeed % finalPool.length];
+  const ranked = pool
+    .filter((ex) => !usedIds.has(ex.id))
+    .sort((a, b) => scoreExercise(b, ctx) - scoreExercise(a, ctx));
+  const candidates = ranked.length ? ranked : pool.sort((a, b) => scoreExercise(b, ctx) - scoreExercise(a, ctx));
+
+  // Bloque A (index 0) = mejor opción científica; Bloque B (index 1) = equivalente biomecánico (nunca random)
+  const wantIdx = (preferredSet.has(candidates[0].id)) ? 0 : Math.min(blockIdx % 2, candidates.length - 1);
+  return candidates[wantIdx];
+}
+
+function formatExerciseEntry(ex, { goalSpec, baseSets, mins, clinical, isPreferred, blockLabel }) {
+  const isCardio = Boolean(ex.cardio);
+  let sets = isCardio ? 1 : (ex.compound ? baseSets : Math.max(2, baseSets - 1));
+  let targetReps = isCardio
+    ? (mins <= 25 ? '10' : goalSpec.label === 'Resistencia' ? '20' : '12')
+    : (ex.timed ? ex.reps : (ex.compound ? goalSpec.repsCompound : goalSpec.repsIso));
+
+  let rest = isCardio ? 0 : Math.round((ex.rest || 75) * goalSpec.restScale / 5) * 5;
+  if (clinical.hasCardioRisk && !isCardio) {
+    targetReps = ex.timed ? '25-40' : '10-15';
+    rest = Math.max(90, rest);
+  }
+  if (clinical.hasAsthma && !isCardio) {
+    rest = Math.max(75, rest);
+  }
+  if (isPreferred && isCardio && mins <= 30) {
+    targetReps = '10';
+  }
+
+  return {
+    id: ex.id,
+    n: ex.n,
+    e: ex.e,
+    m: ex.m,
+    pat: ex.pat,
+    compound: Boolean(ex.compound),
+    cardio: isCardio,
+    timed: Boolean(ex.timed),
+    targetSets: sets,
+    targetReps,
+    rest,
+    preferred: Boolean(isPreferred),
+    block: blockLabel
+  };
 }
 
 export function generateRoutine(profile, seedOffset = 0) {
-  const eqSet = new Set(profile.equipment && profile.equipment.length ? profile.equipment : ['calisthenics']);
-  const injSet = new Set(profile.injuries || []);
+  const blockIdx = Math.abs(Number(seedOffset) || 0) % 2; // 0 = Bloque A, 1 = Bloque B (determinista)
+  const blockLabel = blockIdx === 0 ? 'A' : 'B';
+
+  const rawEq = Array.isArray(profile.equipment) && profile.equipment.length ? profile.equipment : ['calisthenics'];
+  const eqSet = new Set(rawEq);
+  const injSet = normalizeInjuries(profile.injuries, profile.pathologies);
+  const clinical = buildClinicalProfile(profile);
+  const goalSpec = GOAL_PREFS[profile.goal] || GOAL_PREFS.recomp;
+  const level = profile.level || 'intermediate';
+
+  // Validar ejercicios explícitamente solicitados por voz/texto (ej. Saltar la cuerda)
+  const rawPrefs = Array.isArray(profile.preferredExercises) ? profile.preferredExercises : [];
+  const preferredObjs = [];
+  const safetyWarnings = [];
+  for (const id of rawPrefs) {
+    const found = CURATED_EXERCISES.find((e) => e.id === id);
+    if (!found) continue;
+    if (!isExerciseSafe(found, injSet, clinical)) {
+      safetyWarnings.push(`"${found.n}" fue omitido por seguridad articular/clínica (${[...injSet].join(', ') || 'antecedente'}). Puedes cambiarlo por una opción de bajo impacto.`);
+      continue;
+    }
+    preferredObjs.push(found);
+    if (found.e) eqSet.add(found.e);
+  }
+  const preferredSet = new Set(preferredObjs.map((e) => e.id));
+
   const schedule = profile.schedule || [];
   const activeIndices = schedule.map((d, i) => (d.active && d.minutes >= 15 ? i : -1)).filter((i) => i >= 0);
-  const splitKeys = assignSplit(activeIndices);
+  const splitPlan = assignSplit(activeIndices);
+
+  const pickCtx = { goalSpec, eqSet, injSet, level, clinical, preferredSet };
+  const includedPrefNames = new Set();
 
   const days = schedule.map((day, idx) => {
     const pos = activeIndices.indexOf(idx);
@@ -97,58 +393,74 @@ export function generateRoutine(profile, seedOffset = 0) {
       };
     }
 
-    const splitKey = splitKeys[pos];
+    const splitKey = splitPlan.keys[pos];
     const tpl = SPLIT_TEMPLATES[splitKey];
     const mins = Math.max(15, Number(day.minutes) || 40);
     const energy = day.energy || 'mid';
 
-    // Ajustar volumen realista a minutos y energía del día
     let maxEx = mins <= 22 ? 3 : mins <= 32 ? 4 : mins <= 45 ? 5 : mins <= 60 ? 6 : 7;
     if (energy === 'low') maxEx = Math.max(3, maxEx - 1);
 
-    let baseSets = profile.level === 'beginner' ? 3 : profile.level === 'advanced' ? 4 : 3;
+    let baseSets = level === 'beginner' ? 3 : level === 'advanced' ? 4 : 3;
+    if (clinical.hasCardioRisk) baseSets = Math.min(3, baseSets);
     if (energy === 'low' || mins <= 25) baseSets = Math.max(2, baseSets - 1);
-    if (profile.goal === 'gain' && energy === 'high' && mins >= 50) baseSets = Math.min(4, baseSets + 1);
+    if (profile.goal === 'gain' && !clinical.hasCardioRisk && energy === 'high' && mins >= 50) baseSets = Math.min(4, baseSets + 1);
 
-    let restScale = energy === 'low' ? 0.85 : profile.goal === 'lose' ? 0.8 : 1.0;
+    const hasPreferredCardio = preferredObjs.some((e) => e.cardio);
     const includeFinisherCardio =
-      (profile.goal === 'lose' || profile.goal === 'endurance') && eqSet.has('cardio') && mins >= 35;
+      splitKey === 'cardio' ||
+      hasPreferredCardio ||
+      clinical.hasDiabetes ||
+      ((profile.goal === 'lose' || profile.goal === 'endurance') && eqSet.has('cardio') && mins >= 30);
 
     let patternList = [...tpl.patterns];
-    if (!includeFinisherCardio && splitKey !== 'cardio') {
+    if (!includeFinisherCardio) {
       patternList = patternList.filter((p) => p !== 'cardio');
     }
 
     const usedToday = new Set();
     const chosen = [];
-    for (const pat of patternList) {
-      if (chosen.length >= maxEx) break;
-      const ex = pickExerciseForPattern(pat, eqSet, injSet, usedToday, pos + seedOffset + idx);
-      if (!ex) continue;
-      usedToday.add(ex.id);
-      const isCardio = Boolean(ex.cardio);
-      const sets = isCardio ? 1 : (ex.compound ? baseSets : Math.max(2, baseSets - 1));
-      const targetReps = isCardio
-        ? (mins <= 30 ? '12' : profile.goal === 'endurance' ? '25' : '15')
-        : (profile.goal === 'gain' && ex.compound ? ex.reps : ex.reps);
-      chosen.push({
-        id: ex.id,
-        n: ex.n,
-        e: ex.e,
-        m: ex.m,
-        pat: ex.pat,
-        compound: ex.compound,
-        cardio: isCardio,
-        timed: Boolean(ex.timed),
-        targetSets: sets,
-        targetReps,
-        rest: isCardio ? 0 : Math.round((ex.rest || 75) * restScale / 5) * 5
-      });
+
+    // 1. Insertar primero preferencias explícitas del usuario no-cardio que encajen con el día
+    for (const pref of preferredObjs.filter((e) => !e.cardio)) {
+      if (patternList.includes(pref.pat) && !usedToday.has(pref.id) && chosen.length < maxEx) {
+        chosen.push(formatExerciseEntry(pref, { goalSpec, baseSets, mins, clinical, isPreferred: true, blockLabel }));
+        usedToday.add(pref.id);
+        includedPrefNames.add(pref.n);
+      }
     }
 
-    // Recortar si excede significativamente los minutos factibles
+    // 2. Completar patrones científicos del split (saltando cardio hasta el cierre)
+    for (const pat of patternList) {
+      if (pat === 'cardio') continue;
+      if (chosen.length >= (includeFinisherCardio ? maxEx - 1 : maxEx)) break;
+      if (chosen.some((c) => c.pat === pat)) continue;
+      const ex = pickExerciseForPattern(pat, pickCtx, usedToday, blockIdx);
+      if (!ex) continue;
+      usedToday.add(ex.id);
+      chosen.push(formatExerciseEntry(ex, { goalSpec, baseSets, mins, clinical, isPreferred: preferredSet.has(ex.id), blockLabel }));
+      if (preferredSet.has(ex.id)) includedPrefNames.add(ex.n);
+    }
+
+    // 3. Cerrar con cardio si aplica (garantiza que "cuerda de saltar" SÍ aparezca en la rutina!)
+    if (includeFinisherCardio) {
+      const prefCardio = preferredObjs.find((e) => e.cardio);
+      const cardioEx = prefCardio || pickExerciseForPattern('cardio', pickCtx, usedToday, blockIdx);
+      if (cardioEx && !usedToday.has(cardioEx.id)) {
+        chosen.push(formatExerciseEntry(cardioEx, { goalSpec, baseSets, mins, clinical, isPreferred: Boolean(prefCardio), blockLabel }));
+        usedToday.add(cardioEx.id);
+        if (prefCardio) includedPrefNames.add(prefCardio.n);
+      }
+    }
+
+    // Recortar solo ejercicios no-preferidos si excede significativamente el tiempo factible
     while (chosen.length > 2 && estimateMinutes(chosen) > mins + 10) {
-      chosen.pop();
+      let dropIdx = -1;
+      for (let k = chosen.length - 1; k >= 0; k -= 1) {
+        if (!chosen[k].preferred) { dropIdx = k; break; }
+      }
+      if (dropIdx === -1) break;
+      chosen.splice(dropIdx, 1);
     }
 
     return {
@@ -164,22 +476,39 @@ export function generateRoutine(profile, seedOffset = 0) {
     };
   });
 
+  // Estimar series semanales totales promedio para mostrar en Base científica
+  const totalSets = days.reduce((acc, d) => acc + (d.exercises || []).filter((e) => !e.cardio).reduce((s, e) => s + e.targetSets, 0), 0);
+
   return {
     createdAt: new Date().toISOString(),
     goal: profile.goal,
-    level: profile.level,
-    seedOffset,
-    days
+    level,
+    seedOffset: blockIdx,
+    blockLabel,
+    days,
+    scienceMeta: {
+      goalLabel: goalSpec.label,
+      blockLabel,
+      splitReason: splitPlan.reason,
+      repRange: clinical.hasCardioRisk ? '10–15 reps (RIR 3, sin Valsalva)' : `${goalSpec.repsCompound} comp. · ${goalSpec.repsIso} ais. (${goalSpec.rir})`,
+      totalWeeklySets: totalSets,
+      equipmentUsed: [...eqSet],
+      includedPreferences: [...includedPrefNames],
+      clinicalNotes: clinical.notes,
+      safetyWarnings,
+      sources: goalSpec.sources
+    }
   };
 }
 
 export function getAlternatives(exercise, profile) {
   const eqSet = new Set(profile.equipment || ['calisthenics']);
-  const injSet = new Set(profile.injuries || []);
+  const injSet = normalizeInjuries(profile.injuries, profile.pathologies);
+  const clinical = buildClinicalProfile(profile);
   return CURATED_EXERCISES.filter((ex) =>
     ex.id !== exercise.id &&
     (ex.pat === exercise.pat || ex.m === exercise.m) &&
-    !ex.avoid.some((a) => injSet.has(a))
+    isExerciseSafe(ex, injSet, clinical)
   ).sort((a, b) => (eqSet.has(b.e) ? 1 : 0) - (eqSet.has(a.e) ? 1 : 0));
 }
 
@@ -226,11 +555,8 @@ export function computeStreak(workouts) {
   let streak = 0;
   const cursor = new Date();
   cursor.setHours(0, 0, 0, 0);
-  // Si aún no entrenaste hoy, permite empezar la racha desde ayer
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   if (!dates.includes(iso(cursor))) cursor.setDate(cursor.getDate() - 1);
-  // Una racha flexible para no castigar días de descanso: cuenta días seguidos registrados
-  // O días de los últimos N que tengan sesión sin saltos > 2 días
   let prev = null;
   for (const dt of dates) {
     const dObj = new Date(dt + 'T00:00:00');

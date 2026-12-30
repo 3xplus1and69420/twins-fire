@@ -82,8 +82,37 @@ export const ROUTINE_PRESETS = [
 export const VOICE_QUESTIONS = [
   { key: 'goal',      q: '¿Cuál es tu meta principal? Por ejemplo: ganar masa, perder grasa, mantenerte o resistencia.', hint: 'Di: "ganar masa" / "perder grasa" / "mantenerme"' },
   { key: 'time',      q: '¿Cuántos días a la semana puedes entrenar y cuántos minutos por día?', hint: 'Di: "4 días, 40 minutos" o los días exactos' },
-  { key: 'equipment', q: '¿Dónde entrenas o qué equipo tienes?', hint: 'Di: "gimnasio completo", "mancuernas" o "en casa"' },
+  { key: 'equipment', q: '¿Qué equipo tienes o qué ejercicios te gustan? (ej. cuerda de saltar, mancuernas, bici, gimnasio).', hint: 'Di: "en casa con cuerda de saltar y mancuernas"' },
   { key: 'injuries',  q: '¿Tienes alguna molestia en hombro, rodilla o espalda baja?', hint: 'Di: "ninguna" o la zona que quieres cuidar' }
+];
+
+// Mapeo de frases reales en español → IDs verificados en CURATED_EXERCISES
+const EXERCISE_KEYWORDS = [
+  { id: 'Rope_Jumping', eq: 'cardio', rx: /\b(cuerda( de saltar)?|comba|soga|jump ?rope|saltar la cuerda|quiero saltar|saltos? de cuerda)\b/ },
+  { id: 'Pullups', eq: 'calisthenics', rx: /\b(dominadas?|pull ?ups?|barra fija)\b/ },
+  { id: 'Chin-Up', eq: 'calisthenics', rx: /\b(chin ?ups?|dominadas? supinas?)\b/ },
+  { id: 'Dips_-_Chest_Version', eq: 'calisthenics', rx: /\b(fondos? en paralelas?|dips?)\b/ },
+  { id: 'Pushups', eq: 'calisthenics', rx: /\b(flexiones|lagartijas|push ?ups?|pechadas)\b/ },
+  { id: 'Bicycling_Stationary', eq: 'cardio', rx: /\b(bici(cleta)?|spinning|ciclo|estatica)\b/ },
+  { id: 'Jogging_Treadmill', eq: 'cardio', rx: /\b(correr|trotar|cinta|caminadora|zona 2)\b/ },
+  { id: 'Walking_Treadmill', eq: 'cardio', rx: /\b(caminar|caminata)\b/ },
+  { id: 'Elliptical_Trainer', eq: 'cardio', rx: /\b(eliptica)\b/ },
+  { id: 'Rowing_Stationary', eq: 'cardio', rx: /\b(maquina de remo|remo ergometro)\b/ },
+  { id: 'Jumping_Jacks', eq: 'calisthenics', rx: /\b(jumping jacks?|polichinelas?|saltos? tijera)\b/ },
+  { id: 'Barbell_Hip_Thrust', eq: 'barbell', rx: /\b(hip ?thrust|empuje de cadera)\b/ },
+  { id: 'Butt_Lift_Bridge', eq: 'calisthenics', rx: /\b(puente de gluteos?)\b/ },
+  { id: 'Goblet_Squat', eq: 'dumbbell', rx: /\b(sentadilla goblet|goblet squat)\b/ },
+  { id: 'Barbell_Full_Squat', eq: 'barbell', rx: /\b(sentadilla con barra|back squat)\b/ },
+  { id: 'Romanian_Deadlift', eq: 'barbell', rx: /\b(peso muerto rumano|rdl)\b/ },
+  { id: 'Barbell_Deadlift', eq: 'barbell', rx: /\b(peso muerto)\b/ },
+  { id: 'Barbell_Bench_Press_-_Medium_Grip', eq: 'barbell', rx: /\b(press (de )?banca|bench press)\b/ },
+  { id: 'Incline_Dumbbell_Press', eq: 'dumbbell', rx: /\b(press inclinado)\b/ },
+  { id: 'Leg_Press', eq: 'machine', rx: /\b(prensa( de piernas?)?)\b/ },
+  { id: 'Plank', eq: 'calisthenics', rx: /\b(plancha|plank)\b/ },
+  { id: 'Dead_Bug', eq: 'calisthenics', rx: /\b(dead ?bug)\b/ },
+  { id: 'Face_Pull', eq: 'machine', rx: /\b(face ?pull)\b/ },
+  { id: 'Hammer_Curls', eq: 'dumbbell', rx: /\b(curl martillo)\b/ },
+  { id: 'Side_Lateral_Raise', eq: 'dumbbell', rx: /\b(elevaciones? laterales?)\b/ }
 ];
 
 export function parseNaturalRoutine(text, currentProfile) {
@@ -134,20 +163,36 @@ export function parseNaturalRoutine(text, currentProfile) {
     energy: mins >= 50 ? 'high' : (mins <= 25 ? 'low' : 'mid')
   }));
 
-  // Equipo
-  if (/(casa|sin equipo|solo cuerpo|calistenia|peso corporal)/.test(t)) {
-    next.equipment = ['calisthenics', 'cardio'];
-  } else if (/(gimnasio|gym|maquinas?|completo)/.test(t)) {
-    next.equipment = ['machine', 'barbell', 'dumbbell', 'calisthenics', 'cardio'];
-  } else {
-    const eq = [];
-    if (/maquina|polea/.test(t)) eq.push('machine');
-    if (/barra/.test(t)) eq.push('barbell');
-    if (/mancuerna|pesa/.test(t)) eq.push('dumbbell');
-    if (/calistenia|cuerpo|casa/.test(t)) eq.push('calisthenics');
-    if (/cardio|correr|bici|cinta/.test(t)) eq.push('cardio');
-    if (eq.length) next.equipment = eq;
+  // Ejercicios favoritos explícitos (ej. "me gusta la cuerda de saltar, quiero saltar")
+  const preferred = new Set();
+  for (const item of EXERCISE_KEYWORDS) {
+    if (item.rx.test(t)) preferred.add(item.id);
   }
+  next.preferredExercises = [...preferred];
+
+  // Equipo: detectar equipo explícito PRIMERO (así "en casa con mancuernas y cuerda" NO borra las mancuernas ni la cuerda)
+  const eq = new Set();
+  if (/(gimnasio|gym|completo)/.test(t)) {
+    ['machine', 'barbell', 'dumbbell', 'calisthenics', 'cardio'].forEach((e) => eq.add(e));
+  }
+  if (/maquina|polea|cable|prensa/.test(t) && !/sin maquinas?|no tengo maquinas?/.test(t)) eq.add('machine');
+  if (/\bbarra\b/.test(t) && !/sin barra|no tengo barra|barra fija/.test(t)) eq.add('barbell');
+  if (/mancuerna|kettlebell|pesa rusa/.test(t) && !/sin mancuernas?|no tengo mancuernas?/.test(t)) eq.add('dumbbell');
+  if (/calistenia|peso corporal|solo cuerpo|en casa|sin equipo|dominada|flexion|lagartija|fondo/.test(t)) eq.add('calisthenics');
+  if (/cardio|correr|trotar|bici|cinta|caminadora|eliptica|cuerda|comba|soga|saltar/.test(t)) eq.add('cardio');
+
+  // Asegurar que el equipo de cualquier ejercicio solicitado explícitamente esté incluido
+  for (const item of EXERCISE_KEYWORDS) {
+    if (preferred.has(item.id)) eq.add(item.eq);
+  }
+
+  // Exclusiones explícitas ("sin barra", "no tengo máquinas")
+  if (/sin barra|no tengo barra/.test(t)) eq.delete('barbell');
+  if (/sin maquinas?|no tengo maquinas?|no hay maquinas?/.test(t)) eq.delete('machine');
+  if (/sin mancuernas?|no tengo mancuernas?/.test(t)) eq.delete('dumbbell');
+
+  if (eq.size) next.equipment = [...eq];
+  else if (/(casa|sin equipo|solo cuerpo)/.test(t)) next.equipment = ['calisthenics'];
 
   // Lesiones
   const inj = [];

@@ -78,7 +78,7 @@ const PATHOLOGY_OPTS = [
 const INJURY_OPTS = [
   ['shoulder', 'Hombro sensible'],
   ['knee', 'Rodilla sensible'],
-  ['back', 'Lumbar sensible']
+  ['lower_back', 'Lumbar sensible']
 ];
 
 const FAMILY_HX_OPTS = [

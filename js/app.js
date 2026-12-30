@@ -2417,6 +2417,7 @@ function syncOnboardingToRoutine() {
       workDemand: p.workDemand || 'mixed', shiftType: p.shiftType || 'day',
       stressLevel: p.stressLevel || 'mid', goal: p.goal, level: p.level,
       equipment: p.equipment || [], injuries: p.injuries || [], schedule: p.schedule || [],
+      preferredExercises: p.preferredExercises || [],
       dietPattern: p.dietPattern || 'omnivore', mealsPerDay: p.mealsPerDay || 3,
       eatLocation: p.eatLocation || 'mixed', waterHabit: p.waterHabit || '1-2',
       foodAvoid: p.foodAvoid || '', cookHabit: p.cookHabit || 'grilled',

@@ -188,8 +188,28 @@ export function renderSimpleRoutine(ctx) {
           <section class="card stack" style="margin-bottom:14px">
             <div class="card-title">
               <span>Tu semana (${state.routine.days.filter((d) => d.active).length} días)</span>
-              <button class="btn btn-sm btn-ghost" id="regenVarBtn">Otra variante</button>
+              <button class="btn btn-sm btn-ghost" id="regenVarBtn">Bloque ${state.routine.blockLabel === 'B' ? 'A' : 'B'}</button>
             </div>
+            ${state.routine.scienceMeta ? (() => {
+              const sm = state.routine.scienceMeta;
+              const eqLabels = { machine: 'Máquina/Polea', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
+              return `
+                <details class="science-box">
+                  <summary>Base científica · ${esc(sm.goalLabel)} · Bloque ${esc(sm.blockLabel || 'A')} <span class="small dim">(ver)</span></summary>
+                  <div class="science-body">
+                    <div class="small"><strong>Estructura:</strong> ${esc(sm.splitReason)}</div>
+                    <div class="small tabular"><strong>Prescripción:</strong> ${esc(sm.repRange)} · ~${sm.totalWeeklySets} series efectivas/sem</div>
+                    <div class="small"><strong>Equipo real:</strong> ${(sm.equipmentUsed || []).map((e) => esc(eqLabels[e] || e)).join(', ')}</div>
+                    ${sm.includedPreferences?.length ? `<div class="small" style="color:var(--accent-text,#78a6e8)"><strong>Incluido por ti:</strong> ${sm.includedPreferences.map((n) => esc(n)).join(', ')}</div>` : ''}
+                    ${sm.safetyWarnings?.map((w) => `<div class="ob-alert" style="font-size:11.5px;padding:8px 10px">${esc(w)}</div>`).join('') || ''}
+                    ${sm.clinicalNotes?.map((n) => `<div class="small muted">• ${esc(n)}</div>`).join('') || ''}
+                    <div class="small dim" style="padding-top:4px;border-top:1px solid var(--border-hairline)">
+                      ${(sm.sources || []).map((s) => `<div>— ${esc(s)}</div>`).join('')}
+                    </div>
+                  </div>
+                </details>
+              `;
+            })() : ''}
             <div class="day-strip">
               ${state.routine.days.map((d, i) => `
                 <button class="day-pill ${selectedDayIdx === i ? 'selected' : ''} ${i === todayDayIndex() ? 'today' : ''}" data-sel-day="${i}">
@@ -207,19 +227,26 @@ export function renderSimpleRoutine(ctx) {
                   <strong style="font-size:15px">${esc(day.dayName)} · ${esc(day.focus)} <span class="small muted">(${day.estimatedMinutes || day.plannedMinutes} min)</span></strong>
                   <button class="btn btn-sm btn-primary" id="trainThisDayBtn">Entrenar</button>
                 </div>
-                <div class="stack" style="gap:6px">
-                  ${day.exercises.map((ex, ei) => `
-                    <div class="list-item">
-                      <div class="row" style="gap:10px;flex-wrap:nowrap;min-width:0">
-                        <img class="ex-thumb" src="${exerciseImageUrl(ex.id)}" alt="" loading="lazy" onerror="this.style.display='none'">
-                        <span style="min-width:0">${esc(ex.n)}</span>
+                <div class="ex-visual-grid">
+                  ${day.exercises.map((ex, ei) => {
+                    const eqMap = { machine: 'Máquina / Polea', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
+                    return `
+                      <div class="ex-visual-card">
+                        <div class="ex-visual-media">
+                          <img src="${exerciseImageUrl(ex.id)}" alt="${esc(ex.n)}" loading="lazy" onerror="this.style.opacity='0.18'">
+                          ${ex.preferred ? '<span class="ex-pref-pill">Elegido por ti</span>' : ''}
+                        </div>
+                        <div class="ex-visual-body">
+                          <div class="ex-visual-title">${esc(ex.n)}</div>
+                          <div class="small muted">${esc(eqMap[ex.e] || ex.e)}${ex.rest ? ` · desc. ${ex.rest}s` : ''}</div>
+                          <div class="row-between" style="margin-top:6px">
+                            <span class="badge ${ex.preferred ? 'crimson' : ''}">${ex.cardio ? `${ex.targetReps} min` : `${ex.targetSets}×${ex.targetReps}`}</span>
+                            <button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">⇄ Cambiar</button>
+                          </div>
+                        </div>
                       </div>
-                      <div class="row" style="gap:6px;flex-wrap:nowrap">
-                        <span class="badge">${ex.cardio ? `${ex.targetReps}m` : `${ex.targetSets}×${ex.targetReps}`}</span>
-                        <button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">⇄</button>
-                      </div>
-                    </div>
-                  `).join('')}
+                    `;
+                  }).join('')}
                 </div>
               `;
             })()}
@@ -266,10 +293,11 @@ export function renderSimpleRoutine(ctx) {
   const applyText = async (txt) => {
     if (!txt.trim()) return toast('Escribe o habla primero qué buscas.');
     state.profile = parseNaturalRoutine(txt, state.profile);
-    state.routine = generateRoutine(state.profile, (state.routine?.seedOffset || 0) + 1);
+    state.routine = generateRoutine(state.profile, 0);
     ctx.clearDraft();
     await saveState();
-    toast('Rutina personalizada creada.');
+    const prefs = state.routine.scienceMeta?.includedPreferences || [];
+    toast(prefs.length ? `Listo · incluido: ${prefs.join(', ')}` : 'Rutina científica creada.');
     renderSimpleRoutine(ctx);
   };
   document.getElementById('nlpApplyBtn')?.addEventListener('click', () => applyText(document.getElementById('nlpInput').value));
@@ -345,8 +373,11 @@ export function renderSimpleRoutine(ctx) {
   });
 
   document.getElementById('regenVarBtn')?.addEventListener('click', async () => {
-    state.routine = generateRoutine(state.profile, (state.routine?.seedOffset || 0) + 1);
-    ctx.clearDraft(); await saveState(); toast('Nueva variante lista.'); renderSimpleRoutine(ctx);
+    const nextBlock = (state.routine?.seedOffset || 0) === 0 ? 1 : 0;
+    state.routine = generateRoutine(state.profile, nextBlock);
+    ctx.clearDraft(); await saveState();
+    toast(`Bloque ${nextBlock === 0 ? 'A (principal)' : 'B (variación equivalente)'} aplicado.`);
+    renderSimpleRoutine(ctx);
   });
   mainEl.querySelectorAll('[data-sel-day]').forEach((b) => b.addEventListener('click', () => {
     setSelectedDay(Number(b.dataset.selDay)); renderSimpleRoutine(ctx);
