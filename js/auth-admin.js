@@ -9,6 +9,36 @@ function fmtDate(iso) {
   }
 }
 
+function formatInviteCode(raw) {
+  const clean = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+  if (clean.length <= 2) return clean;
+  if (clean.length <= 6) return `${clean.slice(0, 2)}-${clean.slice(2)}`;
+  return `${clean.slice(0, 2)}-${clean.slice(2, 6)}-${clean.slice(6)}`;
+}
+
+function normalizeInviteOnSubmit(raw) {
+  const clean = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (clean.length === 8 && !clean.startsWith('TF')) return formatInviteCode('TF' + clean);
+  return formatInviteCode(clean);
+}
+
+function bindInviteMask(inp) {
+  if (!inp) return;
+  const apply = () => {
+    const prevEnd = inp.selectionStart ?? inp.value.length;
+    const prevLen = inp.value.length;
+    const next = formatInviteCode(inp.value);
+    if (inp.value !== next) {
+      inp.value = next;
+      const diff = next.length - prevLen;
+      const pos = Math.max(0, Math.min(next.length, prevEnd + (diff > 0 ? diff : 0)));
+      try { inp.setSelectionRange(pos, pos); } catch {}
+    }
+  };
+  inp.addEventListener('input', apply);
+  inp.addEventListener('paste', () => setTimeout(apply, 0));
+}
+
 export function renderAuthGate({
   root, esc, mode, setMode, pendingCode, onLogin, onSignup, busy, errorMsg
 }) {
@@ -34,7 +64,8 @@ export function renderAuthGate({
             <input id="authAlias" type="text" maxlength="40" autocomplete="nickname" placeholder="Ej. Carlos" required>
           </label>
           <label class="field">Código de un solo uso
-            <input id="authCode" type="text" class="mono" style="text-transform:uppercase;letter-spacing:0.08em" placeholder="TF-XXXX-XXXX" value="${esc(pendingCode || '')}" autocomplete="off" required>
+            <input id="authCode" type="text" class="mono" maxlength="12" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:0.08em" placeholder="TF-XXXX-XXXX" value="${esc(formatInviteCode(pendingCode || ''))}" autocomplete="off" required>
+            <span class="small dim" style="text-transform:none;letter-spacing:0;margin-top:2px">Escribe corrido (ej. TF8K2M9Q4R); los guiones se añaden solos.</span>
           </label>
         ` : ''}
         <label class="field">Correo electrónico
@@ -59,6 +90,7 @@ export function renderAuthGate({
     </div>
   `;
 
+  bindInviteMask(root.querySelector('#authCode'));
   root.querySelector('#authTabLogin')?.addEventListener('click', () => setMode('login'));
   root.querySelector('#authTabSignup')?.addEventListener('click', () => setMode('signup'));
   root.querySelector('#authForm')?.addEventListener('submit', (e) => {
@@ -67,7 +99,7 @@ export function renderAuthGate({
     const password = root.querySelector('#authPassword')?.value || '';
     if (mode === 'signup') {
       const alias = root.querySelector('#authAlias')?.value.trim() || '';
-      const code = root.querySelector('#authCode')?.value.trim().toUpperCase() || '';
+      const code = normalizeInviteOnSubmit(root.querySelector('#authCode')?.value || '');
       onSignup({ email, password, alias, code });
     } else {
       onLogin({ email, password });
@@ -103,7 +135,8 @@ export function renderAccessStatusGate({
             <input id="redeemAlias" type="text" maxlength="40" value="${esc(access?.display_name && access.display_name !== 'Agente' ? access.display_name : '')}" placeholder="Ej. Carlos">
           </label>
           <label class="field">Código de invitación
-            <input id="redeemCode" type="text" class="mono" style="text-transform:uppercase;letter-spacing:0.08em" value="${esc(pendingCode || '')}" placeholder="TF-XXXX-XXXX" required>
+            <input id="redeemCode" type="text" class="mono" maxlength="12" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:0.08em" value="${esc(formatInviteCode(pendingCode || ''))}" placeholder="TF-XXXX-XXXX" required>
+            <span class="small dim" style="text-transform:none;letter-spacing:0;margin-top:2px">Escribe corrido; los guiones se añaden solos.</span>
           </label>
           ${errorMsg ? `<div class="auth-error" role="alert">${esc(errorMsg)}</div>` : ''}
           <button type="submit" class="btn btn-primary" style="width:100%;min-height:46px" ${busy ? 'disabled' : ''}>
@@ -115,10 +148,11 @@ export function renderAccessStatusGate({
     </div>
   `;
 
+  bindInviteMask(root.querySelector('#redeemCode'));
   root.querySelector('#gateLogoutBtn')?.addEventListener('click', onSignOut);
   root.querySelector('#redeemForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const code = root.querySelector('#redeemCode')?.value.trim().toUpperCase() || '';
+    const code = normalizeInviteOnSubmit(root.querySelector('#redeemCode')?.value || '');
     const alias = root.querySelector('#redeemAlias')?.value.trim() || '';
     onRedeem({ code, alias });
   });
