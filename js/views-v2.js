@@ -2,11 +2,11 @@
 import { FOODS_DB } from '../data/foods.js';
 import { EQUIPMENT_LABELS, MUSCLE_LABELS, exerciseImageUrl } from '../data/exercises-es.js';
 import { DAY_NAMES, DAY_FULL, todayISO, todayDayIndex } from './db.js';
-import { generateRoutine, getAlternatives, computeStreak } from './routine-engine.js';
+import { generateRoutine, generateSpecialSession, buildEffectiveWeek, getAlternatives, computeStreak } from './routine-engine.js';
 import { computeTargets, evaluateDayAdvice, searchOpenFoodFacts } from './nutrition-engine.js';
 import { renderDynamicPlateSVG } from './charts.js';
 import { FATIGUE_LEVELS } from './body-map.js';
-import { ROUTINE_PRESETS, VOICE_QUESTIONS, parseNaturalRoutine } from './voice-wizard.js';
+import { ROUTINE_PRESETS, VOICE_QUESTIONS, parseNaturalRoutine, parseSpecialSession } from './voice-wizard.js';
 import { downloadWeeklyPoster } from './poster.js';
 
 const COOK_TYPES = [
@@ -71,6 +71,11 @@ export function renderSimpleHome(ctx) {
   const cur30 = computePeriodStats(isoDaysAgo(29), t);
   const doneToday = state.workouts.some((w) => w.date === t);
   const dayAdvice = evaluateDayAdvice(totals, targets, state.profile.goal);
+  const effWeek = buildEffectiveWeek(state.routine, state.specialOverride, t);
+  const todayPlan = effWeek.days[idx];
+  const shiftPreview = effWeek.hasSpecial && effWeek.originalTodayFocus && state.specialOverride?.shiftDays !== false && idx < 6
+    ? `${effWeek.originalTodayFocus} → ${DAY_FULL[idx + 1]}`
+    : '';
 
   const recoveryBanner = ctx.pendingDraft ? `
     <div class="recovery-banner" role="alert">
@@ -97,6 +102,46 @@ export function renderSimpleHome(ctx) {
         <button class="btn btn-amber" id="homeGoMeal">+ Plato</button>
       </div>
     </div>
+
+    <section class="card card-tight" style="margin-bottom:16px">
+      <div class="card-title" style="margin-bottom:6px">
+        <span>Sesión especial de hoy</span>
+        ${effWeek.hasSpecial ? '<span class="badge">Especial · Plantilla intacta</span>' : '<span class="small dim">No altera tu rutina</span>'}
+      </div>
+      <form id="specialSessionForm" class="stack" style="gap:8px">
+        <div class="voice-bar">
+          <input id="specialInp" type="text" placeholder='Ej: "Hoy quiero hacer espalda, 40 min"' style="flex:1" autocomplete="off">
+          <button type="submit" class="btn btn-primary" style="min-height:44px">Generar</button>
+        </div>
+        <label class="row small muted" style="gap:8px;cursor:pointer;align-items:center">
+          <input type="checkbox" id="specialShiftChk" checked style="width:18px;height:18px;min-height:18px">
+          <span>Correr los demás días (+1 día${todayPlan?.active && !effWeek.hasSpecial && idx < 6 ? `: ${esc(todayPlan.focus)} pasa a ${DAY_FULL[idx + 1]}` : ''})</span>
+        </label>
+      </form>
+      ${effWeek.hasSpecial ? `
+        <div class="row-between" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-hairline);flex-wrap:wrap;gap:8px">
+          <div class="small">
+            <strong>Hoy: ${esc(todayPlan?.focus || '')}</strong>
+            ${shiftPreview ? `<span class="muted"> · ${esc(shiftPreview)}</span>` : ''}
+            ${effWeek.overflowNote ? `<div class="dim" style="margin-top:2px">${esc(effWeek.overflowNote)}</div>` : ''}
+          </div>
+          <div class="row" style="gap:6px">
+            <button class="btn btn-sm btn-primary" id="startSpecialBtn">Entrenar</button>
+            <button class="btn btn-sm btn-ghost" id="clearSpecialBtn">Restablecer semana</button>
+          </div>
+        </div>
+      ` : ''}
+    </section>
+
+    ${!state.routine && !effWeek.hasSpecial ? `
+      <section class="card card-tight row-between" style="margin-bottom:16px;flex-wrap:wrap;gap:10px">
+        <div>
+          <strong style="font-size:15px">Aún no tienes rutina semanal</strong>
+          <div class="small muted">Cada cuenta empieza limpia para que armes la tuya por texto, voz o con una sesión especial.</div>
+        </div>
+        <button class="btn btn-primary" id="homeBuildRoutine">Armar mi rutina</button>
+      </section>
+    ` : ''}
 
     <section class="card card-tight" style="margin-bottom:16px">
       <div class="card-title" style="margin-bottom:6px"><span>Esta semana</span><span class="small dim">Toca un día para entrenar</span></div>
@@ -135,6 +180,37 @@ export function renderSimpleHome(ctx) {
   document.getElementById('discardDraftBtn')?.addEventListener('click', async () => { await ctx.discardDraft?.(); renderSimpleHome(ctx); });
   document.getElementById('homeGoWorkout')?.addEventListener('click', () => onOpenWorkout(idx));
   document.getElementById('homeGoMeal')?.addEventListener('click', () => setView('nutrition'));
+  document.getElementById('homeBuildRoutine')?.addEventListener('click', () => setView('routine'));
+  document.getElementById('startSpecialBtn')?.addEventListener('click', () => onOpenWorkout(idx));
+  document.getElementById('clearSpecialBtn')?.addEventListener('click', async () => {
+    state.specialOverride = null;
+    ctx.clearDraft();
+    await saveState();
+    toast('Semana restablecida a tu rutina base.');
+    renderSimpleHome(ctx);
+  });
+  document.getElementById('specialSessionForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const raw = document.getElementById('specialInp')?.value || '';
+    if (!raw.trim()) return toast('Escribe qué quieres entrenar hoy (ej. "hoy quiero hacer espalda").');
+    const shiftChk = Boolean(document.getElementById('specialShiftChk')?.checked);
+    const parsed = parseSpecialSession(raw, state.profile);
+    parsed.shiftDays = shiftChk;
+    const specialDay = generateSpecialSession(parsed, state.profile, idx);
+    state.specialOverride = {
+      id: `sp_${Date.now().toString(36)}`,
+      originDate: t,
+      originDayIdx: idx,
+      promptText: parsed.promptText,
+      shiftDays: parsed.shiftDays,
+      specialDay,
+      createdAt: new Date().toISOString()
+    };
+    ctx.clearDraft();
+    await saveState();
+    toast(shiftChk && state.routine ? `Hoy: ${parsed.focusLabel}. Los demás días se corrieron +1.` : `Sesión especial lista: ${parsed.focusLabel}.`);
+    renderSimpleHome(ctx);
+  });
   document.getElementById('waterPlus')?.addEventListener('click', async () => { state.water[t] = (state.water[t] || 0) + 1; await saveState(); renderSimpleHome(ctx); });
   document.getElementById('waterMinus')?.addEventListener('click', async () => { state.water[t] = Math.max(0, (state.water[t] || 0) - 1); await saveState(); renderSimpleHome(ctx); });
   mainEl.querySelectorAll('[data-ring-day]').forEach((b) => b.addEventListener('click', () => onOpenWorkout(Number(b.dataset.ringDay))));
@@ -146,6 +222,7 @@ export function renderSimpleRoutine(ctx) {
   const targets = computeTargets(p);
   const selectedDayIdx = getSelectedDay();
   const showAdvanced = Boolean(ctx.getShowAdvanced());
+  const effWeek = buildEffectiveWeek(state.routine, state.specialOverride, todayISO());
   const viewMode = (() => { try { return localStorage.getItem('tf_routine_view') === 'table' ? 'table' : 'cards'; } catch { return 'cards'; } })();
   const sciOpen = (() => { try { return localStorage.getItem('tf_sci_open') === '1'; } catch { return false; } })();
 
@@ -173,26 +250,37 @@ export function renderSimpleRoutine(ctx) {
           </div>
         </section>
 
-        <!-- 2. Presets de 1 toque -->
-        <div class="preset-grid" style="margin-bottom:14px">
-          ${ROUTINE_PRESETS.map((pr) => `
-            <button class="preset-card" data-preset="${pr.id}">
-              <strong>${esc(pr.title)}</strong>
-              <span>${esc(pr.desc)}</span>
-            </button>
-          `).join('')}
-        </div>
+        <!-- 2. Plantillas opcionales colapsadas (no predefinidas por defecto) -->
+        <details class="science-box" style="margin-bottom:14px">
+          <summary>Plantillas base opcionales <span class="small dim">(elegir solo si quieres)</span></summary>
+          <div class="preset-grid" style="margin-top:10px">
+            ${ROUTINE_PRESETS.map((pr) => `
+              <button class="preset-card" data-preset="${pr.id}">
+                <strong>${esc(pr.title)}</strong>
+                <span>${esc(pr.desc)}</span>
+              </button>
+            `).join('')}
+          </div>
+        </details>
       </div>
 
       <div>
-        <!-- 3. Tu semana actual (compacta) -->
-        ${state.routine ? `
+        <!-- 3. Tu semana actual (muestra vista efectiva si hay sesión especial) -->
+        ${state.routine || effWeek.hasSpecial ? `
           <section class="card stack" style="margin-bottom:14px">
             <div class="card-title">
-              <span>Tu semana (${state.routine.days.filter((d) => d.active).length} días)</span>
-              <button class="btn btn-sm btn-ghost" id="regenVarBtn">Bloque ${state.routine.blockLabel === 'B' ? 'A' : 'B'}</button>
+              <span>${effWeek.hasSpecial ? 'Esta semana (ajustada)' : `Tu semana (${state.routine.days.filter((d) => d.active).length} días)`}</span>
+              <div class="row" style="gap:6px">
+                ${effWeek.hasSpecial ? '<button class="btn btn-sm btn-ghost" id="rtClearSpecial">Restablecer</button>' : ''}
+                ${state.routine ? `<button class="btn btn-sm btn-ghost" id="regenVarBtn">Bloque ${state.routine.blockLabel === 'B' ? 'A' : 'B'}</button>` : ''}
+              </div>
             </div>
-            ${state.routine.scienceMeta ? (() => {
+            ${effWeek.hasSpecial ? `
+              <div class="small muted">
+                Sesión especial activa hoy. Tu plantilla base está intacta${effWeek.overflowNote ? ` · ${esc(effWeek.overflowNote)}` : ''}.
+              </div>
+            ` : ''}
+            ${state.routine?.scienceMeta ? (() => {
               const sm = state.routine.scienceMeta;
               const eqLabels = { machine: 'Máquina/Polea', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
               return `
@@ -218,16 +306,16 @@ export function renderSimpleRoutine(ctx) {
               `;
             })() : ''}
             <div class="day-strip">
-              ${state.routine.days.map((d, i) => `
+              ${effWeek.days.map((d, i) => `
                 <button class="day-pill ${selectedDayIdx === i ? 'selected' : ''} ${i === todayDayIndex() ? 'today' : ''}" data-sel-day="${i}">
                   <div class="d-name">${DAY_NAMES[i]}</div>
                   <div class="d-focus">${esc(d.active ? d.focus : 'Desc.')}</div>
-                  <div class="d-min">${d.active ? `${d.estimatedMinutes || d.plannedMinutes}m` : '—'}</div>
+                  <div class="d-min">${d.active ? (d.isSpecial ? 'Esp.' : (d.shiftedFrom ? `← ${d.shiftedFrom}` : `${d.estimatedMinutes || d.plannedMinutes}m`)) : '—'}</div>
                 </button>
               `).join('')}
             </div>
             ${(() => {
-              const day = state.routine.days[selectedDayIdx];
+              const day = effWeek.days[selectedDayIdx];
               if (!day || !day.active) return `<div class="empty small" style="padding:12px 0">${DAY_FULL[selectedDayIdx]} · Descanso.</div>`;
               return `
                 <div class="row-between" style="flex-wrap:wrap;gap:8px">
@@ -286,7 +374,7 @@ export function renderSimpleRoutine(ctx) {
               `;
             })()}
           </section>
-        ` : '<div class="card empty">Elige un preset o habla para crear tu plantilla semanal.</div>'}
+        ` : '<div class="card empty">Aún no tienes rutina guardada. Escribe cómo quieres entrenar, habla por voz o abre las plantillas opcionales.</div>'}
       </div>
     </div>
 
@@ -407,6 +495,12 @@ export function renderSimpleRoutine(ctx) {
     drawStep();
   });
 
+  document.getElementById('rtClearSpecial')?.addEventListener('click', async () => {
+    state.specialOverride = null;
+    ctx.clearDraft(); await saveState();
+    toast('Plantilla base restaurada.');
+    renderSimpleRoutine(ctx);
+  });
   document.getElementById('regenVarBtn')?.addEventListener('click', async () => {
     const nextBlock = (state.routine?.seedOffset || 0) === 0 ? 1 : 0;
     state.routine = generateRoutine(state.profile, nextBlock);
@@ -438,7 +532,11 @@ export function renderSimpleRoutine(ctx) {
 
   mainEl.querySelectorAll('[data-swap-ex]').forEach((btn) => btn.addEventListener('click', () => {
     const ei = Number(btn.dataset.swapEx);
-    const day = state.routine.days[selectedDayIdx];
+    const eff = buildEffectiveWeek(state.routine, state.specialOverride, todayISO());
+    const effDay = eff.days[selectedDayIdx];
+    const day = effDay?.isSpecial
+      ? state.specialOverride.specialDay
+      : (state.routine?.days?.[selectedDayIdx] || effDay);
     const ex = day.exercises[ei];
     const alts = getAlternatives(ex, state.profile);
     openModal(`

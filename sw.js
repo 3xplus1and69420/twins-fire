@@ -1,4 +1,4 @@
-const CACHE_NAME = 'twinsfire-v28';
+const CACHE_NAME = 'twinsfire-v29';
 const SHELL = [
   './',
   './index.html',

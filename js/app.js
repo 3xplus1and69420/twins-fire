@@ -1,7 +1,7 @@
 import { FOODS_DB, COOKING_METHODS, PORTION_OPTIONS } from '../data/foods.js';
 import { CURATED_EXERCISES, EQUIPMENT_LABELS, MUSCLE_LABELS, exerciseImageUrl } from '../data/exercises-es.js';
 import { dbGet, dbSet, dbClear, defaultState, DAY_NAMES, DAY_FULL, todayISO, todayDayIndex } from './db.js';
-import { generateRoutine, getAlternatives, getLastExercisePerformance, getProgressionTip, computeStreak, calcEpley1RM } from './routine-engine.js';
+import { generateRoutine, buildEffectiveWeek, getEffectiveDay, getAlternatives, getLastExercisePerformance, getProgressionTip, computeStreak, calcEpley1RM } from './routine-engine.js';
 import { computeTargets, calcItemMacros, calcPlateSummary, evaluatePlateAdvice, evaluateDayAdvice, searchOpenFoodFacts } from './nutrition-engine.js';
 import { renderPlateSVG, renderLineChartSVG } from './charts.js';
 import { computeMuscleRecovery, renderBodyMapSVG } from './body-map.js';
@@ -223,7 +223,7 @@ function getDayNutritionTotals(dateISO) {
 }
 
 function ensureWorkoutDraft(dayIdx = selectedDayIdx) {
-  const day = state.routine?.days?.[dayIdx];
+  const day = getEffectiveDay(state, dayIdx, todayISO());
   const label = day ? `${day.dayName} · ${day.focus}` : `Sesión libre`;
   if (workoutDraft && workoutDraft.dayIndex === dayIdx) return workoutDraft;
 
@@ -367,6 +367,7 @@ function renderWeekRingsHTML() {
   monday.setDate(now.getDate() - diff);
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const t = todayISO();
+  const effWeek = buildEffectiveWeek(state.routine, state.specialOverride, t);
 
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(monday);
@@ -374,7 +375,7 @@ function renderWeekRingsHTML() {
     const ds = iso(d);
     const ws = state.workouts.filter((w) => w.date === ds);
     const mins = ws.reduce((a, w) => a + (Number(w.durationMin) || 0), 0);
-    const plan = state.routine?.days?.[i];
+    const plan = effWeek.days[i];
     const cls = ws.length ? 'done' : (plan?.active ? 'planned' : '');
     const inner = ws.length ? `${mins}m` : (plan?.active ? '·' : '—');
     return `
@@ -2280,7 +2281,8 @@ function renderSettings() {
       await dbClear();
       await cancelTimer();
       state = migrateState(null, defaultState);
-      state.routine = generateRoutine(state.profile, 0);
+      state.routine = null;
+      state.specialOverride = null;
       workoutDraft = null; pendingDraft = null;
       await saveState();
       closeModal();
@@ -2396,7 +2398,7 @@ async function loadUserLocalState(uid) {
   if (myAccess?.display_name && myAccess.display_name !== 'Agente' && (!saved?.profile?.name || saved.profile.name === 'Cooper')) {
     state.profile.name = myAccess.display_name;
   }
-  if (!state.routine) state.routine = generateRoutine(state.profile, 0);
+  if (state.routine === undefined) state.routine = null;
   await dbSet(userStateKey(uid), state);
   pendingDraft = await dbGet(userDraftKey(uid), null);
 }
@@ -2826,7 +2828,7 @@ async function init() {
   } else {
     const saved = await dbGet('state', null);
     state = migrateState(saved, defaultState);
-    if (!state.routine) state.routine = generateRoutine(state.profile, 0);
+    if (state.routine === undefined) state.routine = null;
     pendingDraft = await dbGet('activeSessionDraft', null);
     await restoreTimer();
     render();

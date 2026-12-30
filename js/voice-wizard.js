@@ -204,3 +204,59 @@ export function parseNaturalRoutine(text, currentProfile) {
 
   return next;
 }
+
+// Parser de sesión especial de un día: "hoy quiero hacer espalda, 40 min", "pecho y tríceps", etc.
+export function parseSpecialSession(text, currentProfile) {
+  const t = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const minMatch = t.match(/(\d{2,3})\s*(min|minutos|m\b)/);
+  const hourMatch = t.match(/1\s*hora/);
+  const minutes = minMatch ? Math.max(15, Math.min(90, Number(minMatch[1]))) : (hourMatch ? 60 : 45);
+
+  const muscles = new Set();
+  const labels = [];
+  const add = (list, lbl) => {
+    list.forEach((m) => muscles.add(m));
+    if (!labels.includes(lbl)) labels.push(lbl);
+  };
+
+  if (/\b(espalda|dorsal(es)?|lats|pull|tiron|jalon)\b/.test(t)) add(['lats', 'middle back'], 'Espalda');
+  if (/\b(pecho|pectoral(es)?|banca|push|empuje)\b/.test(t)) add(['chest'], 'Pecho');
+  if (/\b(hombros?|deltoides?)\b/.test(t)) add(['shoulders'], 'Hombros');
+  if (/\b(brazos?)\b/.test(t)) add(['biceps', 'triceps'], 'Brazos');
+  else {
+    if (/\b(biceps?|curl)\b/.test(t)) add(['biceps'], 'Bíceps');
+    if (/\b(triceps?)\b/.test(t)) add(['triceps'], 'Tríceps');
+  }
+  if (/\b(piernas?|legs?|cuadriceps|sentadilla)\b/.test(t)) add(['quadriceps', 'hamstrings', 'glutes', 'calves'], 'Pierna');
+  else {
+    if (/\b(isquios?|femorales?)\b/.test(t)) add(['hamstrings'], 'Isquios');
+    if (/\b(gluteos?|hip ?thrust)\b/.test(t)) add(['glutes'], 'Glúteos');
+    if (/\b(gemelos?|pantorrillas?)\b/.test(t)) add(['calves'], 'Gemelos');
+  }
+  if (/\b(core|abdomen|abdominales|abs|plancha)\b/.test(t)) add(['abdominals'], 'Core');
+  if (/\b(full ?body|cuerpo completo|todo el cuerpo)\b/.test(t)) add(['chest', 'lats', 'quadriceps', 'hamstrings', 'shoulders', 'abdominals'], 'Full Body');
+  if (/\b(torso|upper|tren superior)\b/.test(t)) add(['chest', 'lats', 'middle back', 'shoulders', 'biceps', 'triceps'], 'Torso');
+
+  const preferred = [];
+  for (const item of EXERCISE_KEYWORDS) {
+    if (item.rx.test(t)) preferred.push(item.id);
+  }
+  if (/\b(cardio|cuerda|comba|soga|saltar|bici(cleta)?|correr|trotar|eliptica|caminar|hiit)\b/.test(t)) {
+    add(['cardio'], /\b(cuerda|comba|soga|saltar)\b/.test(t) ? 'Cuerda / Cardio' : 'Cardio');
+  }
+
+  // Fallback si no detectó un músculo explícito: cuerpo completo
+  if (!muscles.size) add(['chest', 'lats', 'quadriceps', 'shoulders', 'abdominals'], 'Sesión libre');
+
+  const shiftDays = !/(solo hoy|sin correr|no corras|sin mover)/.test(t);
+
+  return {
+    promptText: String(text || '').trim(),
+    focusLabel: labels.slice(0, 3).join(' + '),
+    targetMuscles: [...muscles],
+    preferredExercises: [...new Set(preferred)],
+    minutes,
+    shiftDays,
+    profileEquipment: Array.isArray(currentProfile?.equipment) ? [...currentProfile.equipment] : ['calisthenics']
+  };
+}

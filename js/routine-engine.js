@@ -563,6 +563,158 @@ export function getProgressionTip(exercise, workouts, unit = 'kg') {
   return `Última marca (${last.date}): ${last.best.weight} ${unit} × ${last.best.reps} reps (1RM est. ${last.best.rm} ${unit}).`;
 }
 
+export function generateSpecialSession(parsed, profile, dayIdx = 0) {
+  const rawEq = Array.isArray(profile.equipment) && profile.equipment.length ? profile.equipment : ['calisthenics'];
+  const eqSet = new Set(rawEq);
+  const injSet = normalizeInjuries(profile.injuries, profile.pathologies);
+  const clinical = buildClinicalProfile(profile);
+  const goalSpec = GOAL_PREFS[profile.goal] || GOAL_PREFS.recomp;
+  const level = profile.level || 'intermediate';
+  const mins = Math.max(15, Math.min(90, Number(parsed.minutes) || 45));
+  const maxEx = mins <= 22 ? 3 : mins <= 32 ? 4 : mins <= 45 ? 5 : 6;
+  const baseSets = clinical.hasCardioRisk ? 3 : (level === 'beginner' ? 3 : level === 'advanced' ? 4 : 3);
+
+  const preferredObjs = [];
+  for (const id of parsed.preferredExercises || []) {
+    const found = CURATED_EXERCISES.find((e) => e.id === id);
+    if (found && isExerciseSafe(found, injSet, clinical)) {
+      preferredObjs.push(found);
+      if (found.e) eqSet.add(found.e);
+    }
+  }
+  const preferredSet = new Set(preferredObjs.map((e) => e.id));
+  const targetSet = new Set(parsed.targetMuscles || ['lats', 'middle back']);
+
+  // Buscar ejercicios que coincidan con el músculo/enfoque pedido, ordenados por ciencia y equipo
+  const pool = CURATED_EXERCISES.filter((ex) =>
+    (targetSet.has(ex.m) || preferredSet.has(ex.id)) &&
+    (eqSet.has(ex.e) || preferredSet.has(ex.id)) &&
+    isExerciseSafe(ex, injSet, clinical)
+  );
+  // Si no hubo en equipo estricto, fallback a calistenia segura del mismo músculo
+  const fallbackPool = pool.length ? pool : CURATED_EXERCISES.filter((ex) =>
+    targetSet.has(ex.m) && isExerciseSafe(ex, injSet, clinical)
+  );
+
+  const pickCtx = { goalSpec, eqSet, injSet, level, clinical, preferredSet };
+  const ranked = [...fallbackPool].sort((a, b) => scoreExercise(b, pickCtx) - scoreExercise(a, pickCtx));
+
+  const chosen = [];
+  const usedIds = new Set();
+  for (const ex of ranked) {
+    if (chosen.length >= maxEx) break;
+    if (usedIds.has(ex.id)) continue;
+    // Evitar repetir exactamente el mismo patrón si hay variedad suficiente
+    if (!preferredSet.has(ex.id) && chosen.length < 3 && chosen.some((c) => c.pat === ex.pat)) continue;
+    usedIds.add(ex.id);
+    chosen.push(formatExerciseEntry(ex, {
+      goalSpec, baseSets, mins, clinical,
+      isPreferred: preferredSet.has(ex.id),
+      blockLabel: 'Especial'
+    }));
+  }
+
+  // Rellenar si el filtro de patrón dejó pocos ejercicios
+  for (const ex of ranked) {
+    if (chosen.length >= maxEx) break;
+    if (usedIds.has(ex.id)) continue;
+    usedIds.add(ex.id);
+    chosen.push(formatExerciseEntry(ex, {
+      goalSpec, baseSets, mins, clinical,
+      isPreferred: preferredSet.has(ex.id),
+      blockLabel: 'Especial'
+    }));
+  }
+
+  while (chosen.length > 2 && estimateMinutes(chosen) > mins + 10) {
+    let dropIdx = -1;
+    for (let k = chosen.length - 1; k >= 0; k -= 1) {
+      if (!chosen[k].preferred) { dropIdx = k; break; }
+    }
+    if (dropIdx === -1) break;
+    chosen.splice(dropIdx, 1);
+  }
+
+  return {
+    dayIndex: dayIdx,
+    dayName: DAY_FULL[dayIdx] || 'Hoy',
+    active: true,
+    isSpecial: true,
+    focus: `${parsed.focusLabel} (Especial)`,
+    plannedMinutes: mins,
+    estimatedMinutes: estimateMinutes(chosen),
+    energy: mins >= 50 ? 'high' : 'mid',
+    exercises: chosen
+  };
+}
+
+export function getWeekMondayISO(dateISO) {
+  const d = new Date(`${dateISO}T00:00:00`);
+  const diff = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - diff);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Construye la vista efectiva de la semana SIN alterar jamás state.routine.
+// Si hoy era Pecho y el usuario crea sesión especial de Espalda con shiftDays=true, Pecho pasa a mañana.
+export function buildEffectiveWeek(routine, specialOverride, todayDateISO) {
+  const baseDays = routine?.days
+    ? routine.days.map((d) => ({ ...d, exercises: [...(d.exercises || [])] }))
+    : Array.from({ length: 7 }, (_, i) => ({
+        dayIndex: i,
+        dayName: DAY_FULL[i],
+        active: false,
+        focus: 'Sin asignar',
+        plannedMinutes: 0,
+        exercises: []
+      }));
+
+  const isSameWeek = Boolean(
+    specialOverride?.originDate &&
+    todayDateISO &&
+    getWeekMondayISO(specialOverride.originDate) === getWeekMondayISO(todayDateISO)
+  );
+
+  if (!isSameWeek || !specialOverride?.specialDay) {
+    return { days: baseDays, hasSpecial: false, overflowNote: '', originalTodayFocus: '' };
+  }
+
+  const originIdx = Math.max(0, Math.min(6, Number(specialOverride.originDayIdx) || 0));
+  const originalTodayFocus = baseDays[originIdx]?.active ? baseDays[originIdx].focus : '';
+  const effDays = baseDays.map((d) => ({ ...d }));
+  let overflowNote = '';
+
+  if (specialOverride.shiftDays !== false && routine?.days) {
+    // Correr todos los días desde hoy hasta el sábado → +1 día calendario
+    if (baseDays[6]?.active) {
+      overflowNote = `Tu sesión del domingo (${baseDays[6].focus}) se corre al próximo lunes.`;
+    }
+    for (let i = 6; i > originIdx; i -= 1) {
+      const src = baseDays[i - 1];
+      effDays[i] = {
+        ...src,
+        dayIndex: i,
+        dayName: DAY_FULL[i],
+        shiftedFrom: src?.active ? DAY_FULL[i - 1].slice(0, 3) : ''
+      };
+    }
+  }
+
+  effDays[originIdx] = {
+    ...specialOverride.specialDay,
+    dayIndex: originIdx,
+    dayName: DAY_FULL[originIdx],
+    isSpecial: true,
+    originalFocus: originalTodayFocus
+  };
+
+  return { days: effDays, hasSpecial: true, overflowNote, originalTodayFocus };
+}
+
+export function getEffectiveDay(state, dayIdx, todayDateISO) {
+  return buildEffectiveWeek(state?.routine, state?.specialOverride, todayDateISO).days[dayIdx] || null;
+}
+
 export function computeStreak(workouts) {
   if (!workouts || !workouts.length) return 0;
   const dates = [...new Set(workouts.map((w) => w.date))].sort().reverse();

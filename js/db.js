@@ -132,6 +132,7 @@ export function defaultState() {
       ]
     },
     routine: null,
+    specialOverride: null,
     workouts: [],
     meals: [],
     customFoods: [],
