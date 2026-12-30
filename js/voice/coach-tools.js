@@ -170,9 +170,9 @@ export function createToolHandlers(bridge) {
         goal: p.goal,
         level: p.level,
         unit: p.unit || 'kg',
-        kcal_target: targets.kcal,
-        protein_g_target: targets.proteinG,
-        bmi: targets.bmi,
+        kcal_target: targets.ready ? targets.kcal : null,
+        protein_g_target: targets.ready ? targets.proteinG : null,
+        bmi: targets.ready ? targets.bmi : null,
         equipment: p.equipment || [],
         preferred_exercises: p.preferredExercises || [],
         today_plan: todayPlan ? {

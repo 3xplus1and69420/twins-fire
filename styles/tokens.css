@@ -47,6 +47,16 @@
   --shadow-sheet: 0 12px 32px rgba(15, 15, 15, 0.10);
   --shadow-orb: 0 4px 16px rgba(15, 15, 15, 0.14);
 
+  /* Mapa muscular anatómico (Light) */
+  --bm-body: #F1F0EC;
+  --bm-outline: #C8C6C0;
+  --bm-idle: #E5E4DF;
+  --bm-stroke: #B5B3AC;
+  --bm-mild: rgba(139, 107, 67, 0.34);
+  --bm-moderate: rgba(139, 107, 67, 0.58);
+  --bm-severe: rgba(154, 74, 67, 0.58);
+  --bm-excessive: rgba(154, 74, 67, 0.85);
+
   /* Aliases compatibles con estilos heredados */
   --bg-deep: var(--bg-grouped);
   --bg-surface: var(--bg-card);
@@ -106,6 +116,16 @@
   /* Elevación sutil */
   --shadow-sheet: 0 16px 40px rgba(0, 0, 0, 0.42);
   --shadow-orb: 0 6px 20px rgba(0, 0, 0, 0.36);
+
+  /* Mapa muscular anatómico (Dark) */
+  --bm-body: rgba(255, 255, 255, 0.04);
+  --bm-outline: rgba(255, 255, 255, 0.18);
+  --bm-idle: rgba(255, 255, 255, 0.11);
+  --bm-stroke: rgba(255, 255, 255, 0.24);
+  --bm-mild: rgba(203, 176, 136, 0.36);
+  --bm-moderate: rgba(203, 176, 136, 0.62);
+  --bm-severe: rgba(207, 136, 128, 0.62);
+  --bm-excessive: rgba(207, 136, 128, 0.88);
 
   /* Aliases compatibles */
   --bg-deep: var(--bg-grouped);

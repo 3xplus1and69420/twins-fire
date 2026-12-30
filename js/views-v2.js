@@ -3,27 +3,32 @@ import { FOODS_DB } from '../data/foods.js';
 import { EQUIPMENT_LABELS, MUSCLE_LABELS, exerciseImageUrl, exerciseGifUrl, exerciseSupportsUnilateral, cacheRoutineMediaOffline } from '../data/exercises-es.js';
 import { DAY_NAMES, DAY_FULL, todayISO, todayDayIndex } from './db.js';
 import { generateRoutine, generateCustomRoutine, generateSpecialSession, buildEffectiveWeek, estimateSessionMinutes, getAlternatives, computeStreak } from './routine-engine.js';
-import { computeTargets, evaluateDayAdvice, searchOpenFoodFacts } from './nutrition-engine.js';
+import { computeTargets, evaluateDayAdvice, searchUSDAFoods, searchOpenFoodFacts } from './nutrition-engine.js';
 import { renderDynamicPlateSVG } from './charts.js';
 import { FATIGUE_LEVELS } from './body-map.js';
 import { ROUTINE_PRESETS, VOICE_QUESTIONS, parseNaturalRoutine, parseSpecialSession } from './voice-wizard.js';
 import { MASCOT_SVGS, getCooperCue, getHarryNote, detectBobRisk, renderMascotPill } from './mascots.js';
+import { renderEquipmentDiagramSVG } from './diagrams.js';
+import { renderInfoButton } from './ui/source-popover.js';
+import { icon } from './ui/icons.js';
+import { isDesktopMode } from './platform.js';
 
 const COOK_TYPES = [
-  { id: 'raw',     label: 'Crudo / Hervido / Vapor', kcal: 0 },
-  { id: 'grilled', label: 'Plancha / Airfryer / Horno', kcal: 0 },
-  { id: 'sauteed', label: 'Salteado', kcal: 0 },
-  { id: 'stew',    label: 'Guisado', kcal: 0 },
-  { id: 'fried',   label: 'Frito', kcal: 0 }
+  { id: 'raw',     label: 'Hervido / Vapor' },
+  { id: 'grilled', label: 'Plancha / Horno' },
+  { id: 'sauteed', label: 'Salteado' },
+  { id: 'stew',    label: 'Guisado' },
+  { id: 'fried',   label: 'Frito' }
 ];
 
 const SAUCE_TYPES = [
-  { id: 'light',  label: 'Salsa ligera (tomate/soya)', kcalPerG: 1.4, fatPerG: 0.05 },
-  { id: 'mayo',   label: 'Mayonesa / crema',           kcalPerG: 6.5, fatPerG: 0.70 },
-  { id: 'butter', label: 'Mantequilla',                kcalPerG: 7.2, fatPerG: 0.81 }
+  { id: 'none',   label: 'Sin salsa',        kcalPerG: 0,   fatPerG: 0 },
+  { id: 'light',  label: 'Tomate / soya',    kcalPerG: 1.4, fatPerG: 0.05 },
+  { id: 'mayo',   label: 'Mayonesa / crema', kcalPerG: 6.5, fatPerG: 0.70 },
+  { id: 'butter', label: 'Mantequilla',      kcalPerG: 7.2, fatPerG: 0.81 }
 ];
 
-const ING_COLORS = ['#2e5ea6', '#d8d4ce', '#cfa06e', '#7ec4a2', '#b85a6f', '#8d8580'];
+const ING_COLORS = ['#4B6584', '#A59E92', '#8B6B43', '#4D6B59', '#9A4A43', '#787774'];
 
 export function renderFatiguePanel(recovery, selectedMuscle, unit, esc) {
   const info = recovery[selectedMuscle] || Object.values(recovery)[0];
@@ -66,18 +71,16 @@ export function renderSimpleHome(ctx) {
   const targets = computeTargets(state.profile);
   const streak = computeStreak(state.workouts);
   const waterCups = state.water[t] || 0;
-  const kcalPct = Math.min(100, Math.round((totals.kcal / targets.kcal) * 100));
-  const protPct = Math.min(100, Math.round((totals.p / targets.proteinG) * 100));
+  const desktop = isDesktopMode();
+  const kcalPct = targets.ready ? Math.min(100, Math.round((totals.kcal / targets.kcal) * 100)) : 0;
+  const protPct = targets.ready ? Math.min(100, Math.round((totals.p / targets.proteinG) * 100)) : 0;
   const cur30 = computePeriodStats(isoDaysAgo(29), t);
   const doneToday = state.workouts.some((w) => w.date === t);
   const dayAdvice = evaluateDayAdvice(totals, targets, state.profile.goal);
   const effWeek = buildEffectiveWeek(state.routine, state.specialOverride, t);
   const todayPlan = effWeek.days[idx];
-  const shiftPreview = effWeek.hasSpecial && effWeek.originalTodayFocus && state.specialOverride?.shiftDays !== false && idx < 6
-    ? `${effWeek.originalTodayFocus} → ${DAY_FULL[idx + 1]}`
-    : '';
 
-  const recoveryBanner = ctx.pendingDraft ? `
+  const recoveryBanner = !desktop && ctx.pendingDraft ? `
     <div class="recovery-banner" role="alert">
       <div>
         <strong>Sesión en curso recuperada</strong>
@@ -94,115 +97,52 @@ export function renderSimpleHome(ctx) {
     ${recoveryBanner}
     <div class="view-header">
       <div>
-        <div class="eyebrow">${esc(DAY_FULL[idx])} · Racha ${streak} ${streak === 1 ? 'sesión' : 'sesiones'}</div>
+        <div class="eyebrow">${esc(DAY_FULL[idx])} · Racha ${streak}</div>
         <h1 class="view-title">Hola, ${esc(state.profile.name)}</h1>
       </div>
       <div class="row">
-        <button class="btn btn-primary" id="homeGoWorkout">${doneToday ? '+ Otra sesión' : 'Entrenar hoy'}</button>
-        <button class="btn btn-amber" id="homeGoMeal">+ Plato</button>
+        ${!desktop ? `<button class="btn btn-primary" id="homeGoWorkout">${icon('dumbbell', 16)} ${doneToday ? 'Otra sesión' : 'Entrenar'}</button>` : ''}
+        <button class="btn ${desktop ? 'btn-primary' : 'btn-ghost'}" id="homeGoMeal">${icon('plate', 16)} El Plato</button>
       </div>
     </div>
 
     <section class="card card-tight" style="margin-bottom:16px">
       <div class="card-title" style="margin-bottom:6px">
-        <span>Sesión especial de hoy</span>
-        ${effWeek.hasSpecial ? '<span class="badge">Especial · Plantilla intacta</span>' : '<span class="small dim">No altera tu rutina</span>'}
+        <span>Hoy</span>
+        ${todayPlan?.active ? `<span class="small muted">${esc(todayPlan.focus)} · ${todayPlan.exercises?.length || 0} ej.</span>` : '<span class="small dim">Descanso</span>'}
       </div>
-      <form id="specialSessionForm" class="stack" style="gap:8px">
-        <div class="voice-bar">
-          <input id="specialInp" type="text" placeholder='Ej: "Hoy quiero hacer espalda, 40 min"' style="flex:1" autocomplete="off">
-          <button type="submit" class="btn btn-primary" style="min-height:44px">Generar</button>
-        </div>
-        <label class="row small muted" style="gap:8px;cursor:pointer;align-items:center">
-          <input type="checkbox" id="specialShiftChk" checked style="width:18px;height:18px;min-height:18px">
-          <span>Correr los demás días (+1 día${todayPlan?.active && !effWeek.hasSpecial && idx < 6 ? `: ${esc(todayPlan.focus)} pasa a ${DAY_FULL[idx + 1]}` : ''})</span>
-        </label>
-      </form>
-      ${effWeek.hasSpecial ? `
-        <div class="row-between" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-hairline);flex-wrap:wrap;gap:8px">
-          <div class="small">
-            <strong>Hoy: ${esc(todayPlan?.focus || '')}</strong> (${todayPlan?.exercises?.length || 0} ej.)
-            ${shiftPreview ? `<span class="muted"> · ${esc(shiftPreview)}</span>` : ''}
-            ${effWeek.overflowNote ? `<div class="dim" style="margin-top:2px">${esc(effWeek.overflowNote)}</div>` : ''}
-          </div>
-          <div class="row" style="gap:6px">
-            <button class="btn btn-sm btn-ghost" id="editSpecialFullBtn">Editar completo</button>
-            <button class="btn btn-sm btn-primary" id="startSpecialBtn">Entrenar</button>
-            <button class="btn btn-sm btn-ghost" id="clearSpecialBtn">Restablecer</button>
-          </div>
-        </div>
-      ` : ''}
-      <details class="science-box" id="specialFormDetails" style="margin-top:10px">
-        <summary>Formulario completo de sesión especial <span class="small dim">(tiempo, enfoque, grupos)</span></summary>
-        <div class="stack" style="gap:10px;margin-top:10px">
-          <div class="grid-2" style="gap:8px">
-            <label class="field">Duración (min)
-              <input id="spMinInp" type="number" min="15" max="90" step="5" value="${Number(state.specialOverride?.specialDay?.plannedMinutes) || 40}">
-            </label>
-            <label class="field">Enfoque equipo
-              <select id="spFocusEq">
-                <option value="balanced">Balanceado</option>
-                <option value="machine">Máquina / Polea</option>
-                <option value="calisthenics">Calistenia</option>
-                <option value="dumbbell">Mancuerna</option>
-                <option value="barbell">Barra</option>
-                <option value="cardio">Cardio</option>
-              </select>
-            </label>
-          </div>
-          <div>
-            <div class="field-lbl" style="margin-bottom:6px">Grupos musculares de hoy (cantidad exacta)</div>
-            <div class="mq-grid">
-              ${[['chest','Pecho'],['back','Espalda'],['shoulders','Hombros'],['arms','Brazos'],['legs','Pierna'],['core','Core'],['cardio','Cardio']].map(([k,lbl]) => `
-                <div class="mq-row">
-                  <span class="small">${lbl}</span>
-                  <div class="row" style="gap:4px;flex-wrap:nowrap">
-                    <button type="button" class="mq-step-btn" data-sp-g="${k}" data-dir="-1">−</button>
-                    <strong class="tabular" id="spCnt_${k}" style="min-width:18px;text-align:center">${k === 'back' ? 2 : 0}</strong>
-                    <button type="button" class="mq-step-btn" data-sp-g="${k}" data-dir="1">+</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-          <button type="button" class="btn btn-primary" style="width:100%;min-height:44px" id="spCustomBuildBtn">Armar sesión especial con estos datos</button>
-        </div>
-      </details>
-    </section>
-
-    ${!state.routine && !effWeek.hasSpecial ? `
-      <section class="card card-tight row-between" style="margin-bottom:16px;flex-wrap:wrap;gap:10px">
-        <div>
-          <strong style="font-size:15px">Aún no tienes rutina semanal</strong>
-          <div class="small muted">Cada cuenta empieza limpia para que armes la tuya por texto, voz o con una sesión especial.</div>
-        </div>
-        <button class="btn btn-primary" id="homeBuildRoutine">Armar mi rutina</button>
-      </section>
-    ` : ''}
-
-    <section class="card card-tight" style="margin-bottom:16px">
-      <div class="card-title" style="margin-bottom:6px"><span>Esta semana</span><span class="small dim">Toca un día para entrenar</span></div>
       <div class="week-rings">${renderWeekRingsHTML()}</div>
     </section>
 
     <div class="grid-3" style="margin-bottom:16px">
       <div class="card card-tight">
-        <div class="kpi-label">Calorías hoy</div>
-        <div class="kpi-val">${Math.round(totals.kcal)}<span class="kpi-unit">/ ${targets.kcal}</span></div>
-        <div class="bar amber" style="margin-top:9px"><i style="width:${kcalPct}%"></i></div>
-      </div>
-      <div class="card card-tight">
-        <div class="kpi-label">Proteína hoy</div>
-        <div class="kpi-val">${Math.round(totals.p)}<span class="kpi-unit">/ ${targets.proteinG} g</span></div>
-        <div class="bar" style="margin-top:9px"><i style="width:${protPct}%"></i></div>
-      </div>
-      <div class="card card-tight">
-        <div class="kpi-label">Agua / Café</div>
         <div class="row-between">
-          <div class="kpi-val">${waterCups}<span class="kpi-unit">vasos</span></div>
+          <span class="kpi-label" style="margin:0">Calorías hoy</span>
+          ${targets.ready ? renderInfoButton(targets.provenance.kcal, 'Ver cálculo calórico') : ''}
+        </div>
+        ${targets.ready
+          ? `<div class="kpi-val tabular">${Math.round(totals.kcal)}<span class="kpi-unit">/ ${targets.kcal}</span></div><div class="bar amber" style="margin-top:9px"><i style="width:${kcalPct}%"></i></div>`
+          : `<div class="kpi-val tabular">${Math.round(totals.kcal)}<span class="kpi-unit">kcal</span></div><div class="small dim" style="margin-top:6px">Completa tu perfil para calcular</div>`}
+      </div>
+      <div class="card card-tight">
+        <div class="row-between">
+          <span class="kpi-label" style="margin:0">Proteína hoy</span>
+          ${targets.ready ? renderInfoButton(targets.provenance.protein, 'Ver rango proteico') : ''}
+        </div>
+        ${targets.ready
+          ? `<div class="kpi-val tabular">${Math.round(totals.p)}<span class="kpi-unit">/ ${targets.proteinG} g</span></div><div class="bar" style="margin-top:9px"><i style="width:${protPct}%"></i></div>`
+          : `<div class="kpi-val tabular">${Math.round(totals.p)}<span class="kpi-unit">g</span></div><div class="small dim" style="margin-top:6px">Completa tu perfil para calcular</div>`}
+      </div>
+      <div class="card card-tight">
+        <div class="row-between">
+          <span class="kpi-label" style="margin:0">Agua</span>
+          ${icon('water', 14)}
+        </div>
+        <div class="row-between">
+          <div class="kpi-val tabular">${waterCups}<span class="kpi-unit">vasos</span></div>
           <div class="row" style="gap:6px">
-            <button class="btn btn-sm btn-ghost" id="waterMinus">−</button>
-            <button class="btn btn-sm" id="waterPlus">+1</button>
+            <button class="btn btn-sm btn-ghost" id="waterMinus" aria-label="Restar vaso">${icon('minus', 14)}</button>
+            <button class="btn btn-sm" id="waterPlus" aria-label="Sumar vaso">${icon('plus', 14)}</button>
           </div>
         </div>
       </div>
@@ -210,28 +150,30 @@ export function renderSimpleHome(ctx) {
 
     <div class="card card-tight" style="margin-bottom:16px">
       <div class="card-title" style="margin-bottom:8px">
-        <span>Dudas, biomecánica y ciencia</span>
-        <button type="button" class="btn btn-sm btn-ghost" id="homeOpenDoubts">Abrir guía</button>
+        <span>Guía</span>
+        <button type="button" class="btn btn-sm btn-ghost" id="homeOpenDoubts">Abrir</button>
       </div>
       <div class="grid-3 doubts-chars">
         <button type="button" class="char-card" data-home-doubt="cooper">
           <span class="char-avatar">${MASCOT_SVGS.cooper}</span>
-          <div style="text-align:left"><strong>Cooper</strong><div class="small muted">Técnica y GIFs</div></div>
+          <div style="text-align:left"><strong>Cooper</strong><div class="small muted">Técnica</div></div>
         </button>
         <button type="button" class="char-card" data-home-doubt="harry">
           <span class="char-avatar">${MASCOT_SVGS.harry}</span>
-          <div style="text-align:left"><strong>Harry Truman</strong><div class="small muted">Ciencia / PubMed</div></div>
+          <div style="text-align:left"><strong>Harry Truman</strong><div class="small muted">Medicina del ejercicio</div></div>
         </button>
         <button type="button" class="char-card" data-home-doubt="bob">
           <span class="char-avatar">${MASCOT_SVGS.bob}</span>
-          <div style="text-align:left"><strong>Bob</strong><div class="small muted">Alertas y riesgo</div></div>
+          <div style="text-align:left"><strong>Bob</strong><div class="small muted">Riesgos</div></div>
         </button>
       </div>
     </div>
 
-    <div class="card card-tight">
-      <div class="advice-item ${dayAdvice[0]?.level || 'info'}" style="border-left-color:var(--crimson-bright)">${esc(dayAdvice[0]?.text || '')}</div>
-    </div>
+    ${dayAdvice.length ? `
+      <div class="card card-tight">
+        <div class="advice-item ${dayAdvice[0]?.level || 'info'}">${esc(dayAdvice[0]?.text || '')}</div>
+      </div>
+    ` : ''}
   `;
 
   document.getElementById('resumeDraftBtn')?.addEventListener('click', () => ctx.resumeDraft?.());
@@ -348,143 +290,85 @@ export function renderSimpleRoutine(ctx) {
     ['dumbbell', 'Mancuerna'], ['barbell', 'Barra'], ['cardio', 'Cardio']
   ];
 
+  const desktop = isDesktopMode();
   mainEl.innerHTML = `
     <div class="view-header">
       <div>
-        <div class="eyebrow">TWINS FIRE // TU SEMANA</div>
-        <h1 class="view-title">Rutina</h1>
-        <p class="view-sub">Elige un plan listo, escribe qué buscas o cuéntalo por voz.</p>
+        <h1 class="view-title">Rutinas</h1>
       </div>
-      <span class="badge amber">${targets.kcal} kcal · ${targets.proteinG}g P</span>
+      <button type="button" class="voice-btn" id="voiceWizardBtn" title="Crear por voz" aria-label="Crear rutina por voz">
+        ${icon('mic', 18)}
+      </button>
     </div>
 
     <div class="master-detail">
       <div>
-        <!-- 1. Texto o voz guiada -->
+        <!-- Controles directos de generación (sin cabecera ruidosa ni subtítulos innecesarios) -->
         <section class="card stack" style="margin-bottom:14px">
-          <div class="card-title"><span>Crear rutina rápida</span><span class="small dim">Voz o texto</span></div>
-          <div class="voice-bar">
-            <button class="voice-btn" id="voiceWizardBtn" title="Hablar y responder 4 preguntas rápidas" aria-label="Entrevista por voz">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg>
-            </button>
-            <input id="nlpInput" placeholder='Ej: "Lun, mié y vie, 35 min"' style="flex:1">
-            <button class="btn btn-primary" id="nlpApplyBtn">Crear</button>
+          <div class="ob-slider-wrap">
+            <div class="row-between">
+              <span class="field-lbl">Minutos por sesión</span>
+              <strong class="ob-slider-val tabular" id="mqMinVal">${mqDefaults.minutes} min</strong>
+            </div>
+            <div class="ob-slider-row">
+              <button type="button" class="nudge-btn ob-nudge" id="mqMinSub" aria-label="Restar 5 minutos">−</button>
+              <input type="range" class="syc-slider ob-range" id="mqMinRange" min="20" max="90" step="5" value="${mqDefaults.minutes}" style="--pct:${mqPct.toFixed(1)}%">
+              <button type="button" class="nudge-btn ob-nudge" id="mqMinAdd" aria-label="Sumar 5 minutos">+</button>
+            </div>
           </div>
-        </section>
 
-        <!-- 1.5 Mini cuestionario del generador (tiempo, enfoque y ejercicios por grupo) -->
-        <details class="science-box" id="miniQuizDetails" style="margin-bottom:14px" ${mqOpen ? 'open' : ''}>
-          <summary>Mini cuestionario del generador <span class="small dim">(tiempo, enfoque, grupos)</span></summary>
-          <div class="stack" style="gap:12px;margin-top:10px">
-            <div class="ob-slider-wrap">
-              <div class="row-between">
-                <span class="field-lbl">Tiempo por sesión</span>
-                <strong class="ob-slider-val tabular" id="mqMinVal">${mqDefaults.minutes} min</strong>
-              </div>
-              <div class="ob-slider-row">
-                <button type="button" class="nudge-btn ob-nudge" id="mqMinSub" aria-label="Restar 5 minutos">−</button>
-                <input type="range" class="syc-slider ob-range" id="mqMinRange" min="20" max="90" step="5" value="${mqDefaults.minutes}" style="--pct:${mqPct.toFixed(1)}%">
-                <button type="button" class="nudge-btn ob-nudge" id="mqMinAdd" aria-label="Sumar 5 minutos">+</button>
-              </div>
+          <div>
+            <div class="field-lbl" style="margin-bottom:6px">Días</div>
+            <div class="ob-chips">
+              ${DAY_NAMES.map((dn, i) => `<button type="button" class="chip ${mqDefaults.activeDays.includes(i) ? 'active' : ''}" data-mq-day="${i}" style="min-height:40px;padding:6px 10px">${dn}</button>`).join('')}
             </div>
+          </div>
 
-            <div>
-              <div class="field-lbl" style="margin-bottom:6px">Días de entrenamiento</div>
-              <div class="ob-chips">
-                ${DAY_NAMES.map((dn, i) => `<button type="button" class="chip ${mqDefaults.activeDays.includes(i) ? 'active' : ''}" data-mq-day="${i}" style="min-height:40px;padding:6px 10px">${dn}</button>`).join('')}
-              </div>
+          <div>
+            <div class="field-lbl" style="margin-bottom:6px">Enfoque</div>
+            <div class="ob-chips">
+              ${MQ_FOCUS.map(([val, lbl]) => `<button type="button" class="chip ${mqDefaults.focusEquipment === val ? 'active' : ''}" data-mq-focus="${val}" style="min-height:40px;padding:6px 10px">${lbl}</button>`).join('')}
             </div>
+          </div>
 
-            <div>
-              <div class="field-lbl" style="margin-bottom:6px">Enfoque principal</div>
-              <div class="ob-chips">
-                ${MQ_FOCUS.map(([val, lbl]) => `<button type="button" class="chip ${mqDefaults.focusEquipment === val ? 'active' : ''}" data-mq-focus="${val}" style="min-height:40px;padding:6px 10px">${lbl}</button>`).join('')}
-              </div>
-            </div>
-
-            <div>
-              <div class="field-lbl" style="margin-bottom:6px">Ejercicios por grupo muscular (semanal)</div>
-              <div class="mq-grid">
-                ${MQ_GROUPS.map(([k, lbl]) => `
-                  <div class="mq-row">
-                    <span class="small">${lbl}</span>
-                    <div class="row" style="gap:4px;flex-wrap:nowrap">
-                      <button type="button" class="mq-step-btn" data-mq-g="${k}" data-dir="-1" aria-label="Menos ${lbl}">−</button>
-                      <strong class="tabular" id="mqCnt_${k}" style="min-width:18px;text-align:center">${mqDefaults.muscleCounts[k]}</strong>
-                      <button type="button" class="mq-step-btn" data-mq-g="${k}" data-dir="1" aria-label="Más ${lbl}">+</button>
-                    </div>
+          <div>
+            <div class="field-lbl" style="margin-bottom:6px">Ejercicios por grupo</div>
+            <div class="mq-grid">
+              ${MQ_GROUPS.map(([k, lbl]) => `
+                <div class="mq-row">
+                  <span class="small">${lbl}</span>
+                  <div class="row" style="gap:4px;flex-wrap:nowrap">
+                    <button type="button" class="mq-step-btn" data-mq-g="${k}" data-dir="-1" aria-label="Menos ${lbl}">−</button>
+                    <strong class="tabular" id="mqCnt_${k}" style="min-width:18px;text-align:center">${mqDefaults.muscleCounts[k]}</strong>
+                    <button type="button" class="mq-step-btn" data-mq-g="${k}" data-dir="1" aria-label="Más ${lbl}">+</button>
                   </div>
-                `).join('')}
-              </div>
+                </div>
+              `).join('')}
             </div>
-
-            <button type="button" class="btn btn-primary" style="width:100%;min-height:46px" id="mqBuildBtn">Generar rutina a medida</button>
           </div>
-        </details>
 
-        <!-- 2. Plantillas opcionales colapsadas (no predefinidas por defecto) -->
-        <details class="science-box" style="margin-bottom:14px">
-          <summary>Plantillas base opcionales <span class="small dim">(elegir solo si quieres)</span></summary>
-          <div class="preset-grid" style="margin-top:10px">
-            ${ROUTINE_PRESETS.map((pr) => `
-              <button class="preset-card" data-preset="${pr.id}">
-                <strong>${esc(pr.title)}</strong>
-                <span>${esc(pr.desc)}</span>
-              </button>
-            `).join('')}
-          </div>
-        </details>
+          <button type="button" class="btn btn-primary" style="width:100%;min-height:46px" id="mqBuildBtn">Generar rutina</button>
+        </section>
       </div>
 
       <div>
-        <!-- 3. Tu semana actual (muestra vista efectiva si hay sesión especial) -->
+        <!-- Semana actual -->
         ${state.routine || effWeek.hasSpecial ? `
           <section class="card stack" style="margin-bottom:14px">
             <div class="card-title">
-              <span>${effWeek.hasSpecial ? 'Esta semana (ajustada)' : `Tu semana (${state.routine.days.filter((d) => d.active).length} días)`}</span>
-              <div class="row" style="gap:6px">
-                <button class="btn btn-sm btn-ghost" id="cacheMediaBtn" title="Guardar imágenes y GIFs para entrenar sin señal">Offline</button>
-                ${effWeek.hasSpecial ? '<button class="btn btn-sm btn-ghost" id="rtClearSpecial">Restablecer</button>' : ''}
-                ${state.routine ? `<button class="btn btn-sm btn-ghost" id="regenVarBtn">Bloque ${state.routine.blockLabel === 'B' ? 'A' : 'B'}</button>` : ''}
-              </div>
+              <span>Semana</span>
+              ${state.routine?.scienceMeta ? renderInfoButton({
+                title: `Base de tu rutina (${state.routine.scienceMeta.goalLabel || ''})`,
+                note: `${state.routine.scienceMeta.splitReason || ''} · ~${state.routine.scienceMeta.totalWeeklySets || 0} series efectivas/sem`,
+                references: (state.routine.scienceMeta.sources || []).map((s) => ({ title: s }))
+              }, 'Ver sustento científico') : ''}
             </div>
-            ${effWeek.hasSpecial ? `
-              <div class="small muted">
-                Sesión especial activa hoy. Tu plantilla base está intacta${effWeek.overflowNote ? ` · ${esc(effWeek.overflowNote)}` : ''}.
-              </div>
-            ` : ''}
-            ${state.routine?.scienceMeta ? (() => {
-              const sm = state.routine.scienceMeta;
-              const eqLabels = { machine: 'Máquina/Polea', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
-              return `
-                <details class="science-box" id="scienceDetails" ${sciOpen ? 'open' : ''}>
-                  <summary>Base científica · ${esc(sm.goalLabel)} · Bloque ${esc(sm.blockLabel || 'A')} <span class="small dim">(ver)</span></summary>
-                  <div class="science-body">
-                    <div class="small" style="margin-bottom:6px">${renderMascotPill('harry', 'Evidencia aplicada', getHarryNote({ compound: true, rest: 90 }, p), esc, { open: true })}</div>
-                    <div class="small"><strong>Estructura:</strong> ${esc(sm.splitReason)}</div>
-                    <div class="small tabular"><strong>Prescripción:</strong> ${esc(sm.repRange)} · ~${sm.totalWeeklySets} series efectivas/sem</div>
-                    <div class="small"><strong>Equipo real:</strong> ${(sm.equipmentUsed || []).map((e) => esc(eqLabels[e] || e)).join(', ')}</div>
-                    ${sm.includedPreferences?.length ? `<div class="small" style="color:var(--accent-text,#78a6e8)"><strong>Incluido por ti:</strong> ${sm.includedPreferences.map((n) => esc(n)).join(', ')}</div>` : ''}
-                    ${sm.safetyWarnings?.map((w) => `<div class="ob-alert" style="font-size:11.5px;padding:8px 10px">${esc(w)}</div>`).join('') || ''}
-                    ${sm.clinicalNotes?.map((n) => `<div class="small muted">• ${esc(n)}</div>`).join('') || ''}
-                    <div class="small dim" style="padding-top:6px;border-top:1px solid var(--border-hairline);display:flex;flex-direction:column;gap:4px">
-                      ${(sm.sources || []).map((s) => `<div>— ${esc(s)}</div>`).join('')}
-                    </div>
-                    ${sm.portals?.length ? `
-                      <div class="row" style="gap:6px;padding-top:6px">
-                        ${sm.portals.map((pt) => `<a class="chip" style="padding:6px 12px;font-size:11.5px;text-decoration:none;display:inline-flex;align-items:center" href="${esc(pt.url)}" target="_blank" rel="noopener noreferrer">${esc(pt.name)} ↗</a>`).join('')}
-                      </div>
-                    ` : ''}
-                  </div>
-                </details>
-              `;
-            })() : ''}
             <div class="day-strip">
               ${effWeek.days.map((d, i) => `
                 <button class="day-pill ${selectedDayIdx === i ? 'selected' : ''} ${i === todayDayIndex() ? 'today' : ''}" data-sel-day="${i}">
                   <div class="d-name">${DAY_NAMES[i]}</div>
                   <div class="d-focus">${esc(d.active ? d.focus : 'Desc.')}</div>
-                  <div class="d-min">${d.active ? (d.isSpecial ? 'Esp.' : (d.shiftedFrom ? `← ${d.shiftedFrom}` : `${d.estimatedMinutes || d.plannedMinutes}m`)) : '—'}</div>
+                  <div class="d-min">${d.active ? `${d.estimatedMinutes || d.plannedMinutes}m` : '—'}</div>
                 </button>
               `).join('')}
             </div>
@@ -493,7 +377,7 @@ export function renderSimpleRoutine(ctx) {
               if (!day || !day.active || !day.exercises?.length) {
                 return `
                   <div class="empty small" style="padding:14px 0">
-                    ${DAY_FULL[selectedDayIdx]} · Sin ejercicios asignados.
+                    ${DAY_FULL[selectedDayIdx]} · Sin ejercicios.
                     <div style="margin-top:10px">
                       <button type="button" class="btn btn-sm btn-primary" id="addExToDayBtn">+ Añadir ejercicio</button>
                     </div>
@@ -502,13 +386,13 @@ export function renderSimpleRoutine(ctx) {
               }
               return `
                 <div class="row-between" style="flex-wrap:wrap;gap:8px">
-                  <strong style="font-size:15px">${esc(day.dayName)} · ${esc(day.focus)} <span class="small muted tabular">(${day.estimatedMinutes || day.plannedMinutes} min)</span></strong>
+                  <strong style="font-size:15px">${esc(day.dayName)} · ${esc(day.focus)} <span class="small muted tabular">${day.estimatedMinutes || day.plannedMinutes} min</span></strong>
                   <div class="row" style="gap:8px;flex-wrap:nowrap">
                     <div class="notion-view-toggle" role="group" aria-label="Vista de ejercicios">
-                      <button type="button" data-rt-mode="cards" class="${viewMode === 'cards' ? 'active' : ''}">Tarjetas</button>
+                      <button type="button" data-rt-mode="cards" class="${viewMode === 'cards' ? 'active' : ''}">Lista</button>
                       <button type="button" data-rt-mode="table" class="${viewMode === 'table' ? 'active' : ''}">Tabla</button>
                     </div>
-                    <button class="btn btn-sm btn-primary" id="trainThisDayBtn">Entrenar</button>
+                    ${!desktop ? `<button class="btn btn-sm btn-primary" id="trainThisDayBtn">Entrenar</button>` : ''}
                   </div>
                 </div>
                 ${viewMode === 'table' ? `
@@ -520,13 +404,13 @@ export function renderSimpleRoutine(ctx) {
                           const eqMap = { machine: 'Máquina', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
                           return `
                             <tr>
-                              <td><strong>${esc(ex.n)}</strong>${ex.preferred ? ' <span class="badge crimson">Elegido</span>' : ''}</td>
+                              <td><strong>${esc(ex.n)}</strong></td>
                               <td class="muted">${esc(eqMap[ex.e] || ex.e)}</td>
                               <td class="tabular">${ex.cardio ? `${ex.targetReps} min` : `${ex.targetSets}×${ex.targetReps}`}</td>
                               <td class="tabular muted">${ex.rest ? `${ex.rest}s` : '—'}</td>
                               <td style="text-align:right;white-space:nowrap">
-                                <button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">⇄</button>
-                                <button class="btn btn-sm btn-danger" data-del-ex="${ei}" aria-label="Eliminar ${esc(ex.n)}">✕</button>
+                                <button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">${icon('swap', 14)}</button>
+                                <button class="btn btn-sm btn-danger" data-del-ex="${ei}" aria-label="Eliminar ${esc(ex.n)}">${icon('x', 14)}</button>
                               </td>
                             </tr>
                           `;
@@ -535,33 +419,27 @@ export function renderSimpleRoutine(ctx) {
                     </table>
                   </div>
                 ` : `
-                <div class="ex-visual-grid">
+                <div class="stack" style="gap:8px">
                   ${day.exercises.map((ex, ei) => {
-                    const eqMap = { machine: 'Máquina / Polea', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
-                    const gifUrl = exerciseGifUrl(ex.id);
-                    const thumbUrl = exerciseImageUrl(ex.id);
+                    const eqMap = { machine: 'Máquina', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
                     const canUni = !ex.cardio && !ex.timed && exerciseSupportsUnilateral(ex.id);
                     const isUni = ex.laterality === 'unilateral';
                     const bob = detectBobRisk(ex, null, p, null);
                     return `
-                      <div class="ex-visual-card">
-                        <div class="ex-visual-media" data-gif-toggle="${ei}">
-                          <img src="${thumbUrl}" data-thumb="${thumbUrl}" data-gif="${gifUrl}" data-playing="0" alt="${esc(ex.n)}" loading="lazy" decoding="async" onerror="this.style.opacity='0.18'">
-                          ${gifUrl ? '<span class="ex-gif-pill">GIF</span>' : ''}
-                          ${ex.preferred ? '<span class="ex-pref-pill">Elegido por ti</span>' : ''}
-                        </div>
-                        <div class="ex-visual-body">
-                          <div class="ex-visual-title">${esc(ex.n)}</div>
-                          <div class="small muted">${esc(eqMap[ex.e] || ex.e)}${ex.rest ? ` · desc. ${ex.rest}s` : ''}${isUni ? ' · L/R' : ''}</div>
-                          <div class="row-between" style="margin-top:6px;gap:6px;flex-wrap:wrap">
-                            <span class="badge ${ex.preferred ? 'crimson' : ''}">${ex.cardio ? `${ex.targetReps} min` : `${ex.targetSets}×${ex.targetReps}`}</span>
-                            <div class="row" style="gap:4px;flex-wrap:nowrap">
-                              ${canUni ? `<button type="button" class="btn btn-sm ${isUni ? 'btn-primary' : 'btn-ghost'}" data-uni-ex="${ei}" aria-label="Alternar unilateral ${esc(ex.n)}">L/R</button>` : ''}
-                              <button type="button" class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">⇄</button>
-                              <button type="button" class="btn btn-sm btn-danger" data-del-ex="${ei}" aria-label="Eliminar ${esc(ex.n)}">✕</button>
-                            </div>
+                      <div class="rt-ex-row">
+                        <div class="rt-ex-icon">${renderEquipmentDiagramSVG(ex.e)}</div>
+                        <div style="flex:1;min-width:0">
+                          <div class="row-between" style="gap:6px;flex-wrap:wrap">
+                            <strong style="font-size:14px">${esc(ex.n)}</strong>
+                            <span class="badge tabular">${ex.cardio ? `${ex.targetReps} min` : `${ex.targetSets}×${ex.targetReps}`}</span>
                           </div>
-                          ${renderMascotPill('cooper', 'Ver técnica', getCooperCue(ex, { isUnilateral: isUni }), esc)}
+                          <div class="small muted">${esc(eqMap[ex.e] || ex.e)}${ex.rest ? ` · ${ex.rest}s` : ''}${isUni ? ' · L/R' : ''}</div>
+                          <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">
+                            ${canUni ? `<button type="button" class="btn btn-sm ${isUni ? 'btn-primary' : 'btn-ghost'}" data-uni-ex="${ei}">L/R</button>` : ''}
+                            <button type="button" class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">${icon('swap', 14)}</button>
+                            <button type="button" class="btn btn-sm btn-danger" data-del-ex="${ei}" aria-label="Eliminar ${esc(ex.n)}">${icon('x', 14)}</button>
+                            ${renderInfoButton({ title: ex.n, note: getCooperCue(ex, { isUnilateral: isUni }) }, 'Ver técnica')}
+                          </div>
                           ${bob ? renderMascotPill('bob', bob.title, bob.message, esc, { open: true }) : ''}
                         </div>
                       </div>
@@ -569,14 +447,14 @@ export function renderSimpleRoutine(ctx) {
                   }).join('')}
                 </div>
                 `}
-                <button type="button" class="btn btn-ghost" style="width:100%;min-height:44px;margin-top:4px" id="addExToDayBtn">+ Añadir ejercicio</button>
+                <button type="button" class="btn btn-ghost" style="width:100%;min-height:44px;margin-top:4px" id="addExToDayBtn">${icon('plus', 15)} Añadir ejercicio</button>
               `;
             })()}
           </section>
         ` : `
           <div class="card empty stack" style="gap:10px;align-items:center">
-            <div>Aún no tienes rutina guardada. Usa el mini cuestionario, escribe o habla, o añade ejercicios manualmente.</div>
-            <button type="button" class="btn btn-primary" id="addExToDayBtn">+ Añadir primer ejercicio al ${DAY_FULL[selectedDayIdx]}</button>
+            <div class="small muted">Sin rutina todavía. Usa el generador o añade ejercicios.</div>
+            <button type="button" class="btn btn-primary" id="addExToDayBtn">${icon('plus', 15)} Añadir ejercicio al ${DAY_FULL[selectedDayIdx]}</button>
           </div>
         `}
       </div>
@@ -1041,61 +919,70 @@ export function renderDragNutrition(ctx) {
   const cookObj = COOK_TYPES.find((x) => x.id === plateState.cookId) || COOK_TYPES[1];
 
   const tip = (() => {
-    if (!computedItems.length) return 'Busca un alimento y arrástralo (o tócalo) dentro del plato.';
-    if (oilMl >= 20) return `El aceite (${oilMl} ml) suma ~${oilKcal} kcal. Si buscas perder grasa, intenta bajarlo a 5–10 ml o usar plancha/airfryer.`;
-    if (p < 22) return `Proteína baja en este plato (${Math.round(p)} g). Arrastra pollo, huevo, atún o carne para equilibrarlo.`;
-    if (state.profile.goal === 'lose' && kcal > 650) return `Plato alto (${kcal} kcal) para pérdida de grasa. Reduce un poco los carbos o el aceite.`;
-    if (state.profile.goal === 'gain' && kcal < 450) return `Plato ligero (${kcal} kcal) para ganar masa. Sube un poco el % de carbohidrato.`;
-    return `Plato equilibrado: ${kcal} kcal · ${Math.round(p)} g de proteína.`;
+    if (!computedItems.length) return '';
+    if (oilMl >= 20) return `Aceite (${oilMl} ml): +${oilKcal} kcal.`;
+    if (p < 20) return `Proteína baja (${Math.round(p)} g).`;
+    return `${kcal} kcal · ${Math.round(p)} g P`;
   })();
 
   mainEl.innerHTML = `
     <div class="view-header">
       <div>
-        <div class="eyebrow">TWINS FIRE // PLATO INTERACTIVO</div>
-        <h1 class="view-title">Nutrición</h1>
-        <p class="view-sub">Meta hoy: ${Math.round(dayTotals.kcal)} / ${targets.kcal} kcal · ${Math.round(dayTotals.p)} / ${targets.proteinG} g P</p>
+        <h1 class="view-title">El Plato</h1>
+        ${targets.ready
+          ? `<div class="row" style="gap:6px;align-items:center;margin-top:2px"><span class="small muted tabular">Hoy: ${Math.round(dayTotals.kcal)} / ${targets.kcal} kcal · ${Math.round(dayTotals.p)} / ${targets.proteinG} g P</span>${renderInfoButton(targets.provenance.kcal, 'Ver cálculo calórico')}</div>`
+          : `<div class="small muted" style="margin-top:2px">Completa tu perfil para calcular metas diarias.</div>`}
       </div>
-      <select id="mealTypeSel" style="width:140px">
-        ${['Desayuno', 'Almuerzo', 'Cena', 'Snack'].map((m) => `<option ${plateState.mealType === m ? 'selected' : ''}>${m}</option>`).join('')}
-      </select>
+      <div class="row" style="gap:4px;flex-wrap:wrap">
+        ${['Desayuno', 'Almuerzo', 'Cena', 'Snack'].map((m) => `<button type="button" class="chip ${plateState.mealType === m ? 'active' : ''}" data-meal-type="${m}" style="padding:5px 10px;font-size:12px">${m}</button>`).join('')}
+      </div>
     </div>
 
-    <section class="card stack" style="max-width:740px;margin:0 auto 16px">
-      <!-- 1. Único buscador limpio -->
+    <section class="card stack" style="max-width:780px;margin:0 auto 16px">
+      <!-- Buscador conectado a USDA FoodData Central + fallback Open Food Facts -->
       <div class="row" style="gap:8px;flex-wrap:nowrap">
-        <input id="nutQuery" placeholder="Busca un alimento (ej. arepa, pollo, ensalada)..." value="${esc(plateState.query)}" style="flex:1">
-        <button class="btn btn-sm btn-ghost" id="nutOffBtn">${plateState.offLoading ? '...' : 'Online'}</button>
+        <input id="nutQuery" placeholder="Buscar alimento…" value="${esc(plateState.query)}" style="flex:1">
+        <button type="button" class="btn btn-sm btn-primary" id="nutUsdaBtn" style="min-height:44px">${plateState.offLoading ? '…' : 'USDA'}</button>
+        <button type="button" class="btn btn-sm btn-ghost" id="nutOffBtn" style="min-height:44px" title="Productos empacados (Open Food Facts)">OFF</button>
       </div>
 
-      <!-- Chips arrastrables (o 1 toque en móvil) -->
       <div class="drag-foods">
         ${matches.map((fd) => `
-          <button class="drag-food" draggable="true" data-drag-food="${esc(fd.id)}" title="Arrástralo al plato o tócalo">
+          <button type="button" class="drag-food" draggable="true" data-drag-food="${esc(fd.id)}">
             <span>+ ${esc(fd.name)}</span>
           </button>
         `).join('')}
       </div>
 
       ${plateState.offResults.length ? `
-        <div class="small muted">Open Food Facts (toca para agregar):</div>
-        <div class="drag-foods">
-          ${plateState.offResults.map((fd, i) => `
-            <button class="drag-food" style="border-color:rgba(207,160,110,0.55)" data-off-pick="${i}">+ ${esc(fd.name)} (${fd.kcal})</button>
-          `).join('')}
+        <div class="stack" style="gap:6px">
+          <div class="small muted">${plateState.offResults[0]?.source === 'usda_fdc' ? 'USDA FoodData Central' : 'Open Food Facts'}${plateState.usdaDemo ? ' (DEMO_KEY)' : ''}</div>
+          <div class="drag-foods">
+            ${plateState.offResults.map((fd, i) => `
+              <div class="row" style="gap:2px;flex-wrap:nowrap">
+                <button type="button" class="drag-food" data-off-pick="${i}">+ ${esc(fd.name)} <span class="tabular muted">(${fd.kcal})</span></button>
+                ${renderInfoButton({
+                  title: fd.name,
+                  value: `${fd.kcal} kcal / 100 g`,
+                  inputs: [['Proteína', `${fd.p} g`], ['Carbos', `${fd.c} g`], ['Grasa', `${fd.g} g`], ['Fibra', `${fd.f} g`]],
+                  references: [{ title: fd.source === 'usda_fdc' ? `USDA FoodData Central (${fd.dataType || 'FDC'})` : 'Open Food Facts', code: fd.fdcId ? `FDC ${fd.fdcId}` : '', url: fd.sourceUrl || '' }]
+                }, 'Ver fuente nutricional')}
+              </div>
+            `).join('')}
+          </div>
         </div>
       ` : ''}
 
-      <!-- 2. El plato (dropzone + gráfico circular vivo) -->
+      <!-- El plato -->
       <div class="plate-dropzone" id="plateDropzone">
         ${renderDynamicPlateSVG(computedItems.map((it) => ({ name: it.food.name, pct: it.pct, color: it.color })))}
-        <div class="mono muted" style="margin-top:8px">
-          <strong style="color:var(--bone);font-size:18px">${kcal} kcal</strong> · P ${Math.round(p)}g · C ${Math.round(c)}g · G ${Math.round(g)}g
+        <div class="tabular muted" style="margin-top:8px">
+          <strong style="color:var(--text-primary);font-size:18px">${kcal} kcal</strong> · P ${Math.round(p)}g · C ${Math.round(c)}g · G ${Math.round(g)}g
         </div>
-        ${remainPct > 0 ? `<div class="small dim" style="margin-top:3px">Espacio libre en el plato: ${remainPct}% · Arrastra aquí o toca un alimento</div>` : `<div class="small" style="color:var(--amber);margin-top:3px">Plato al 100% — ajusta un slider si quieres añadir otro.</div>`}
+        ${remainPct > 0 ? `<div class="small dim" style="margin-top:3px">Libre: ${remainPct}%</div>` : `<div class="small" style="color:var(--state-warn);margin-top:3px">100%</div>`}
       </div>
 
-      <!-- 3. Sliders por ingrediente (respetan automáticamente el espacio restante!) -->
+      <!-- Sliders por ingrediente -->
       ${computedItems.length ? `
         <div class="stack" style="gap:8px">
           ${computedItems.map((it, idx) => {
@@ -1107,11 +994,11 @@ export function renderDragNutrition(ctx) {
                   <div class="row" style="gap:8px">
                     <span class="swatch" style="background:${it.color};border-radius:3px"></span>
                     <strong>${esc(it.food.name)}</strong>
-                    <span class="small muted">~${it.grams} g · ${it.kcal} kcal</span>
+                    <span class="small muted tabular">~${it.grams} g · ${it.kcal} kcal</span>
                   </div>
-                  <div class="row" style="gap:8px">
-                    <span class="mono" style="color:var(--bone)">${it.pct}%</span>
-                    <button class="btn btn-sm btn-ghost" data-rem-ing="${idx}" style="padding:3px 7px">✕</button>
+                  <div class="row" style="gap:6px">
+                    <span class="tabular" style="color:var(--text-primary);font-weight:600">${it.pct}%</span>
+                    <button type="button" class="btn btn-sm btn-ghost" data-rem-ing="${idx}" style="padding:3px 7px" aria-label="Quitar">${icon('x', 14)}</button>
                   </div>
                 </div>
                 <input type="range" min="5" max="${maxForThis}" step="5" value="${it.pct}" data-ing-slider="${idx}">
@@ -1121,39 +1008,45 @@ export function renderDragNutrition(ctx) {
         </div>
       ` : ''}
 
-      <!-- 4. Cocción + Aceite (ml) + Salsas (g) exactos -->
-      <div class="stack" style="gap:10px;padding-top:10px;border-top:1px solid var(--border)">
+      <!-- Cocción + Aceite (ml) + Salsas en chips Inter (sin <select> nativo) -->
+      <div class="stack" style="gap:10px;padding-top:10px;border-top:1px solid var(--border-hairline)">
         <div>
-          <div class="kpi-label" style="margin-bottom:6px">Cómo fue cocinado</div>
-          <div class="row" style="gap:6px">
-            ${COOK_TYPES.map((ck) => `<button class="chip ${plateState.cookId === ck.id ? 'active' : ''}" data-cook="${ck.id}">${ck.label}</button>`).join('')}
+          <div class="kpi-label" style="margin-bottom:6px">Cocción</div>
+          <div class="row" style="gap:6px;flex-wrap:wrap">
+            ${COOK_TYPES.map((ck) => `<button type="button" class="chip ${plateState.cookId === ck.id ? 'active' : ''}" data-cook="${ck.id}">${ck.label}</button>`).join('')}
+          </div>
+        </div>
+        <div>
+          <div class="kpi-label" style="margin-bottom:6px">Salsa</div>
+          <div class="row" style="gap:6px;flex-wrap:wrap">
+            ${SAUCE_TYPES.map((s) => `<button type="button" class="chip ${plateState.sauceType === s.id ? 'active' : ''}" data-sauce-chip="${s.id}">${s.label}</button>`).join('')}
           </div>
         </div>
         <div class="grid-2" style="gap:12px">
           <div class="ing-row">
             <div class="row-between">
               <span class="small muted">Aceite</span>
-              <span class="mono"><strong>${oilMl} ml</strong> · ${oilKcal} kcal</span>
+              <span class="tabular"><strong>${oilMl} ml</strong> · ${oilKcal} kcal</span>
             </div>
             <input type="range" id="oilMlSlider" min="0" max="60" step="5" value="${oilMl}">
           </div>
-          <div class="ing-row">
-            <div class="row-between">
-              <select id="sauceTypeSel" style="width:auto;padding:3px 6px;font-size:11.5px;border-color:transparent;background:transparent">
-                ${SAUCE_TYPES.map((s) => `<option value="${s.id}" ${plateState.sauceType === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
-              </select>
-              <span class="mono"><strong>${sauceG} g</strong> · ${sauceKcal} kcal</span>
+          ${plateState.sauceType !== 'none' ? `
+            <div class="ing-row">
+              <div class="row-between">
+                <span class="small muted">${esc(sauceMeta.label)}</span>
+                <span class="tabular"><strong>${sauceG} g</strong> · ${sauceKcal} kcal</span>
+              </div>
+              <input type="range" id="sauceGSlider" min="0" max="80" step="5" value="${sauceG}">
             </div>
-            <input type="range" id="sauceGSlider" min="0" max="80" step="5" value="${sauceG}">
-          </div>
+          ` : ''}
         </div>
       </div>
 
-      <div class="advice-item" style="border-left-color:var(--crimson-bright)">${esc(tip)}</div>
+      ${tip ? `<div class="advice-item">${esc(tip)}</div>` : ''}
 
       <div class="row">
-        <button class="btn btn-primary" style="flex:1" id="saveDragPlate">Guardar plato (${kcal} kcal)</button>
-        <button class="btn btn-ghost" id="clearDragPlate">Limpiar</button>
+        <button type="button" class="btn btn-primary" style="flex:1;min-height:46px" id="saveDragPlate">Guardar (${kcal} kcal)</button>
+        <button type="button" class="btn btn-ghost" style="min-height:46px" id="clearDragPlate">Limpiar</button>
       </div>
     </section>
 
@@ -1196,11 +1089,25 @@ export function renderDragNutrition(ctx) {
     inp?.focus(); inp?.setSelectionRange(caret, caret);
   });
 
-  // Open Food Facts search
+  // USDA FoodData Central search (prioritaria)
+  document.getElementById('nutUsdaBtn')?.addEventListener('click', async () => {
+    if ((plateState.query || '').trim().length < 2) return toast('Escribe al menos 2 letras.');
+    plateState.offLoading = true; renderDragNutrition(ctx);
+    try {
+      const res = await searchUSDAFoods(plateState.query, 8);
+      plateState.usdaDemo = res.usingDemoKey;
+      plateState.offResults = res.foods || [];
+      if (!plateState.offResults.length) toast(res.error === 'USDA_RATE_LIMITED' ? 'Límite temporal de USDA (DEMO_KEY). Prueba en unos min.' : 'Sin resultados en USDA FoodData Central.');
+    } catch { toast('Sin conexión a USDA FoodData Central.'); }
+    finally { plateState.offLoading = false; renderDragNutrition(ctx); }
+  });
+
+  // Open Food Facts search (fallback regional)
   document.getElementById('nutOffBtn')?.addEventListener('click', async () => {
     if ((plateState.query || '').trim().length < 2) return toast('Escribe al menos 2 letras.');
     plateState.offLoading = true; renderDragNutrition(ctx);
     try {
+      plateState.usdaDemo = false;
       plateState.offResults = await searchOpenFoodFacts(plateState.query);
       if (!plateState.offResults.length) toast('Sin resultados en Open Food Facts.');
     } catch { toast('Sin conexión a Open Food Facts.'); }
@@ -1256,22 +1163,27 @@ export function renderDragNutrition(ctx) {
     renderDragNutrition(ctx);
   }));
 
-  document.getElementById('mealTypeSel')?.addEventListener('change', (e) => { plateState.mealType = e.target.value; });
+  mainEl.querySelectorAll('[data-meal-type]').forEach((b) => b.addEventListener('click', () => { plateState.mealType = b.dataset.mealType; renderDragNutrition(ctx); }));
   mainEl.querySelectorAll('[data-cook]').forEach((b) => b.addEventListener('click', () => { plateState.cookId = b.dataset.cook; renderDragNutrition(ctx); }));
+  mainEl.querySelectorAll('[data-sauce-chip]').forEach((b) => b.addEventListener('click', () => {
+    plateState.sauceType = b.dataset.sauceChip;
+    if (plateState.sauceType === 'none') plateState.sauceG = 0;
+    else if (!plateState.sauceG) plateState.sauceG = 15;
+    renderDragNutrition(ctx);
+  }));
   // Oil & Sauce live DOM readout during drag, redraw on release for buttery 60fps sliding!
   document.getElementById('oilMlSlider')?.addEventListener('input', (e) => {
     plateState.oilMl = Number(e.target.value);
-    const lbl = e.target.previousElementSibling?.querySelector('.mono');
+    const lbl = e.target.previousElementSibling?.querySelector('.tabular');
     if (lbl) lbl.innerHTML = `<strong>${plateState.oilMl} ml</strong> · ${Math.round(plateState.oilMl * 8.3)} kcal`;
   });
   document.getElementById('oilMlSlider')?.addEventListener('change', () => renderDragNutrition(ctx));
   document.getElementById('sauceGSlider')?.addEventListener('input', (e) => {
     plateState.sauceG = Number(e.target.value);
-    const lbl = e.target.previousElementSibling?.querySelector('.mono');
+    const lbl = e.target.previousElementSibling?.querySelector('.tabular');
     if (lbl) lbl.innerHTML = `<strong>${plateState.sauceG} g</strong> · ${Math.round(plateState.sauceG * sauceMeta.kcalPerG)} kcal`;
   });
   document.getElementById('sauceGSlider')?.addEventListener('change', () => renderDragNutrition(ctx));
-  document.getElementById('sauceTypeSel')?.addEventListener('change', (e) => { plateState.sauceType = e.target.value; renderDragNutrition(ctx); });
 
   document.getElementById('clearDragPlate')?.addEventListener('click', () => {
     plateState.items = []; plateState.oilMl = 0; plateState.sauceG = 0; renderDragNutrition(ctx);

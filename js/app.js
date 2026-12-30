@@ -7,6 +7,10 @@ import { renderPlateSVG, renderLineChartSVG } from './charts.js';
 import { computeMuscleRecovery, renderBodyMapSVG } from './body-map.js';
 import { renderSimpleHome, renderSimpleRoutine, renderDragNutrition, renderFatiguePanel } from './views-v2.js';
 import { renderDoubtsView } from './views/doubts.js';
+import { renderAnalyticsView } from './views/analytics.js';
+import { isDesktopMode, bindPlatformListener } from './platform.js';
+import { bindSourceDelegation, clearSourceRegistry } from './ui/source-popover.js';
+import { icon } from './ui/icons.js';
 import { migrateState, normalizeSet, calcSetVolume, calcSideAsymmetry, workoutsToCSV, mealsToCSV } from './domain.js';
 import { startTimer, adjustTimer, togglePauseTimer, cancelTimer, restoreTimer, bindTimerLifecycle, setTimerPrefs, vibrate, playCue, isTimerActive } from './timer.js';
 import { playSound, setFeedbackPrefs } from './feedback.js';
@@ -31,6 +35,9 @@ let selectedDayIdx = todayDayIndex();
 let selectedMuscle = 'chest';
 let selectedAnalyticsEx = '';
 let analyticsMetric = 'rm';
+let analyticsRange = '3m';
+let analyticsMode = 'line';
+let expandedWorkoutId = '';
 let activeWorkoutExIdx = 0;
 let activeSetIdx = 0;
 let showVariantMenu = false;
@@ -46,7 +53,7 @@ let pendingDraft = null;
 let pendingDraftMeta = { exIdx: 0, setIdx: 0, savedAt: 0 };
 const scrollByView = {};
 let lastUndo = null;
-let dragPlateState = { mealType: 'Almuerzo', cookId: 'grilled', oilMl: 5, sauceG: 0, sauceType: 'light', query: '', items: [], offResults: [], offLoading: false };
+let dragPlateState = { mealType: 'Almuerzo', cookId: 'grilled', oilMl: 5, sauceG: 0, sauceType: 'none', query: '', items: [], offResults: [], offLoading: false, usdaDemo: false };
 let workoutDraft = null; // sesión activa en pantalla Entrenar
 let plateDraft = { mealType: 'Almuerzo', cookingId: 'grilled', oilMult: 1, items: [] };
 let foodSearch = '';
@@ -239,6 +246,10 @@ function updateSyncBadge() {
 }
 
 function setView(view) {
+  if (isDesktopMode() && view === 'workout') {
+    view = 'routine';
+    toast('El registro de series está en tu móvil.');
+  }
   scrollByView[currentView] = window.scrollY;
   currentView = view;
   if (state.ui) { state.ui.lastView = view; saveState(); }
@@ -324,7 +335,13 @@ function closeModal() {
 
 // ===================== RENDER VIEWS =====================
 function render() {
+  clearSourceRegistry();
   updateSyncBadge();
+  const desktop = isDesktopMode();
+  if (desktop && currentView === 'home') currentView = 'analytics';
+  document.querySelectorAll('[data-view]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === currentView);
+  });
   const baseCtx = {
     mainEl, modalRoot, state, esc, saveState, setView, toast, openModal, closeModal,
     renderWeekRingsHTML, computePeriodStats, isoDaysAgo, getDayNutritionTotals, getTodayMeals,
@@ -354,6 +371,12 @@ function render() {
     },
     discardDraft: async () => { workoutDraft = null; activeWorkoutExIdx = 0; activeSetIdx = 0; await persistDraft(); toast('Borrador descartado.'); },
     onOpenWorkout: (i) => {
+      if (isDesktopMode()) {
+        selectedDayIdx = i;
+        setView('routine');
+        toast('Planifica aquí; registra series en tu móvil.');
+        return;
+      }
       const hasProgress = workoutDraft && workoutDraft.exercises?.some((e) => e.sets?.some((s) => s.done));
       if (workoutDraft && workoutDraft.dayIndex === i) {
         selectedDayIdx = i;
@@ -391,7 +414,21 @@ function render() {
   };
   if (currentView === 'home') renderSimpleHome(baseCtx);
   else if (currentView === 'routine') renderSimpleRoutine(baseCtx);
-  else if (currentView === 'workout') renderWorkout();
+  else if (currentView === 'workout') {
+    if (isDesktopMode()) {
+      mainEl.innerHTML = `
+        <div class="card pc-phone-card">
+          ${icon('smartphone', 32)}
+          <h2 style="margin:0;font-size:18px;font-weight:600">Entrenar vive en tu móvil</h2>
+          <p class="small muted" style="margin:0">En PC puedes ver Estadísticas, armar El Plato y planificar tus Rutinas sincronizadas.</p>
+          <button type="button" class="btn btn-primary" id="pcGoRoutineBtn">Ir a Rutinas</button>
+        </div>
+      `;
+      document.getElementById('pcGoRoutineBtn')?.addEventListener('click', () => setView('routine'));
+    } else {
+      renderWorkout();
+    }
+  }
   else if (currentView === 'analytics') renderAnalytics();
   else if (currentView === 'doubts') renderDoubtsView(baseCtx);
   else if (currentView === 'nutrition') renderDragNutrition(baseCtx);
@@ -526,6 +563,27 @@ function renderMuscleDetailHTML(recovery, unit) {
 }
 
 function renderAnalytics() {
+  renderAnalyticsView({
+    mainEl, state, esc, saveState, setView, toast,
+    isoDaysAgo, todayISO, computePeriodStats,
+    getSelectedMuscle: () => selectedMuscle,
+    setSelectedMuscle: (m) => { selectedMuscle = m; },
+    getSelectedAnalyticsEx: () => selectedAnalyticsEx,
+    setSelectedAnalyticsEx: (id) => { selectedAnalyticsEx = id; },
+    getAnalyticsMetric: () => analyticsMetric,
+    setAnalyticsMetric: (m) => { analyticsMetric = m; },
+    getAnalyticsRange: () => analyticsRange,
+    setAnalyticsRange: (r) => { analyticsRange = r; },
+    getAnalyticsMode: () => analyticsMode,
+    setAnalyticsMode: (m) => { analyticsMode = m; },
+    getHistoryVisible: () => historyVisibleCount,
+    moreHistory: () => { historyVisibleCount += 10; },
+    getExpandedWorkoutId: () => expandedWorkoutId,
+    setExpandedWorkoutId: (id) => { expandedWorkoutId = id; }
+  });
+}
+
+function _legacyAnalyticsUnused() {
   const unit = state.profile.unit || 'kg';
   const recovery = computeMuscleRecovery(state.workouts, state.muscleFatigue);
   const cur30 = computePeriodStats(isoDaysAgo(29), todayISO());
@@ -572,7 +630,7 @@ function renderAnalytics() {
   mainEl.innerHTML = `
     <div class="view-header">
       <div>
-        <div class="eyebrow">TWINS FIRE // TELEMETRÍA &amp; ANATOMÍA</div>
+        <div class="eyebrow">TWINFIRE // TELEMETRÍA &amp; ANATOMÍA</div>
         <h1 class="view-title">Datos &amp; Fatiga</h1>
         <p class="view-sub">Toca un músculo y marca cómo lo sientes (Leve, Moderado, Grave o Excesivo).</p>
       </div>
@@ -693,7 +751,7 @@ function renderWorkout() {
     mainEl.innerHTML = `
       <div class="view-header">
         <div>
-          <div class="eyebrow">TWINS FIRE // SESIÓN</div>
+          <div class="eyebrow">TWINFIRE // SESIÓN</div>
           <h1 class="view-title">Entrenar</h1>
           <p class="view-sub">Sin ejercicios cargados para este día.</p>
         </div>
@@ -1521,7 +1579,7 @@ function renderLeagues() {
     mainEl.innerHTML = `
       <div class="view-header">
         <div>
-          <h1 class="view-title">Inicia sesión en Twins Fire Cloud</h1>
+          <h1 class="view-title">Inicia sesión en TwinFire Cloud</h1>
           <p class="view-sub">Sincroniza tus rutinas y platos entre PC y Android y compite con tus amigos.</p>
         </div>
       </div>
@@ -1647,7 +1705,7 @@ function renderLeagues() {
     } catch (e) { toast('Error al sincronizar: ' + (e.message || e)); }
   });
 
-  document.getElementById('signOutBtn')?.addEventListener('click', handleLogout);
+  document.getElementById('signOutBtn')?.addEventListener('click', confirmLogout);
 
   document.getElementById('createLeagueBtn')?.addEventListener('click', async () => {
     const nm = document.getElementById('newLeagueName').value.trim();
@@ -1691,63 +1749,93 @@ function renderLeagues() {
 }
 
 function renderSettings() {
+  const ct = computeTargets(state.profile);
+  const p = state.profile;
   mainEl.innerHTML = `
     <div class="view-header">
       <div>
-        <h1 class="view-title">Ajustes &amp; Respaldo</h1>
-        <p class="view-sub">Personaliza Zen Glass, conecta Supabase y respalda tus datos.</p>
+        <h1 class="view-title">Ajustes</h1>
       </div>
     </div>
 
     <div class="grid-2" style="margin-bottom:16px">
       <section class="card stack">
-        <div class="card-title"><span>Perfil y apariencia Zen Glass</span></div>
-        <label class="field">Tu nombre / alias
-          <input id="setName" value="${esc(state.profile.name)}">
+        <div class="card-title"><span>Perfil y mediciones</span></div>
+        <label class="field">Alias
+          <input id="setName" value="${esc(p.name || '')}">
         </label>
-        <label class="field">Unidades de peso
-          <select id="setUnit">
-            <option value="kg" ${state.profile.unit === 'kg' ? 'selected' : ''}>Kilogramos (kg)</option>
-            <option value="lb" ${state.profile.unit === 'lb' ? 'selected' : ''}>Libras (lb)</option>
-          </select>
-        </label>
-        <label class="field">Tema
-          <select id="setTheme">
-            <option value="dark" ${(state.ui?.theme || 'dark') === 'dark' ? 'selected' : ''}>Oscuro (Notion)</option>
-            <option value="light" ${state.ui?.theme === 'light' ? 'selected' : ''}>Claro (Notion)</option>
-          </select>
-        </label>
-        <div class="row" style="gap:10px">
-          <button class="chip ${state.profile.haptics !== false ? 'active' : ''}" id="toggleHapticsBtn">Vibración: ${state.profile.haptics !== false ? 'Sí' : 'No'}</button>
-          <button class="chip ${state.profile.audioCue ? 'active' : ''}" id="toggleAudioBtn">Sonidos: ${state.profile.audioCue ? 'Sí' : 'No'}</button>
+        <div class="grid-2" style="gap:8px">
+          <label class="field">Peso (kg)
+            <input id="setWeight" type="number" step="0.1" min="25" max="300" placeholder="—" value="${p.weightKg ?? ''}">
+          </label>
+          <label class="field">Talla (cm)
+            <input id="setHeight" type="number" min="120" max="235" placeholder="—" value="${p.heightCm ?? ''}">
+          </label>
+          <label class="field">Edad
+            <input id="setAge" type="number" min="14" max="105" placeholder="—" value="${p.age ?? ''}">
+          </label>
+          <label class="field">Sexo
+            <select id="setSex">
+              <option value="" ${!p.sex ? 'selected' : ''}>Seleccionar…</option>
+              <option value="male" ${p.sex === 'male' ? 'selected' : ''}>Hombre</option>
+              <option value="female" ${p.sex === 'female' ? 'selected' : ''}>Mujer</option>
+            </select>
+          </label>
+          <label class="field">Actividad
+            <select id="setWork">
+              <option value="sedentary" ${(p.workDemand || 'sedentary') === 'sedentary' ? 'selected' : ''}>Sedentario</option>
+              <option value="mixed" ${p.workDemand === 'mixed' ? 'selected' : ''}>Mixto</option>
+              <option value="active" ${p.workDemand === 'active' ? 'selected' : ''}>Activo</option>
+              <option value="heavy" ${p.workDemand === 'heavy' ? 'selected' : ''}>Físico pesado</option>
+            </select>
+          </label>
+          <label class="field">Objetivo
+            <select id="setGoal">
+              <option value="recomp" ${(p.goal || 'recomp') === 'recomp' ? 'selected' : ''}>Recomposición</option>
+              <option value="lose" ${p.goal === 'lose' ? 'selected' : ''}>Pérdida de grasa</option>
+              <option value="gain" ${p.goal === 'gain' ? 'selected' : ''}>Ganancia muscular</option>
+              <option value="endurance" ${p.goal === 'endurance' ? 'selected' : ''}>Resistencia</option>
+            </select>
+          </label>
         </div>
-        <label class="field">Opacidad de cristal (${Math.round((state.profile.glassOpacity || 0.44) * 100)}%)
-          <input id="setGlass" type="range" min="0.28" max="0.84" step="0.02" value="${state.profile.glassOpacity || 0.44}">
-        </label>
-        ${deferredInstallPrompt ? '<button class="btn btn-primary" id="installPwaBtn">Instalar Twins Fire en este dispositivo</button>' : '<div class="small dim">En Android / Chrome: menú ⋮ → "Agregar a pantalla de inicio" una vez desplegada en Vercel (HTTPS).</div>'}
+        <div class="grid-2" style="gap:8px">
+          <label class="field">Unidades
+            <select id="setUnit">
+              <option value="kg" ${p.unit === 'kg' ? 'selected' : ''}>kg</option>
+              <option value="lb" ${p.unit === 'lb' ? 'selected' : ''}>lb</option>
+            </select>
+          </label>
+          <label class="field">Tema
+            <select id="setTheme">
+              <option value="dark" ${(state.ui?.theme || 'dark') === 'dark' ? 'selected' : ''}>Oscuro</option>
+              <option value="light" ${state.ui?.theme === 'light' ? 'selected' : ''}>Claro</option>
+            </select>
+          </label>
+        </div>
+        <div class="row" style="gap:8px">
+          <button type="button" class="chip ${p.haptics !== false ? 'active' : ''}" id="toggleHapticsBtn">Vibración: ${p.haptics !== false ? 'Sí' : 'No'}</button>
+          <button type="button" class="chip ${p.audioCue ? 'active' : ''}" id="toggleAudioBtn">Sonidos: ${p.audioCue ? 'Sí' : 'No'}</button>
+        </div>
+        ${deferredInstallPrompt ? '<button class="btn btn-primary" id="installPwaBtn">Instalar TwinFire</button>' : ''}
       </section>
 
       <section class="card stack">
         <div class="card-title"><span>Cuenta y acceso</span><span class="badge ${myAccess?.role === 'admin' ? 'crimson' : 'pine'}">${myAccess?.role === 'admin' ? 'Admin' : 'Miembro'}</span></div>
-        <div class="small muted">${esc(cloudSession?.user?.email || 'Modo local')} · Última sync: ${state.cloud.lastSync ? new Date(state.cloud.lastSync).toLocaleTimeString() : 'pendiente'}${pendingSyncCount ? ` · ${pendingSyncCount} en cola` : ''}</div>
+        <div class="small muted">${esc(myAccess?.display_name || p.name || 'Sesión activa')} · Última sync: ${state.cloud.lastSync ? new Date(state.cloud.lastSync).toLocaleTimeString() : 'pendiente'}${pendingSyncCount ? ` · ${pendingSyncCount} en cola` : ''}</div>
         <div class="row">
           ${myAccess?.role === 'admin' ? '<button class="btn btn-primary" id="settingsGoAdmin">Panel Admin</button>' : ''}
-          <button class="btn btn-ghost" id="settingsLogoutBtn">Cerrar sesión</button>
+          <button type="button" class="btn btn-ghost" id="settingsLogoutBtn">${icon('logout', 15)} Cerrar sesión</button>
         </div>
         <div style="border-top:1px solid var(--border-hairline);padding-top:10px;margin-top:4px" class="stack">
           <div class="row-between" style="gap:8px;flex-wrap:wrap">
             <div>
-              <div class="small"><strong>Perfil clínico y estilo de vida</strong></div>
+              <div class="small"><strong>Estado clínico</strong></div>
               <div class="small dim tabular">
-                IMC ${computeTargets(state.profile).bmi} (${esc(computeTargets(state.profile).bmiLabel)})${state.profile.profession ? ` · ${esc(state.profile.profession)}` : ''}${state.profile.pathologies?.length ? ` · ${state.profile.pathologies.length} ant.` : ''}
+                ${ct.ready ? `IMC ${ct.bmi} (${esc(ct.bmiLabel)}) · TDEE ${ct.tdee} kcal` : 'Completa peso, talla, edad y sexo para calcular'}
               </div>
             </div>
-            <button class="btn btn-sm btn-ghost" id="settingsReopenOnboarding">Editar cuestionario</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="settingsReopenOnboarding">Cuestionario</button>
           </div>
-          <div class="small muted">Servidor Supabase conectado (<span class="mono">twins-fire</span>). Clave Gemini activa en servidor seguro.</div>
-          <label class="field">Clave Gemini local (opcional, solo respaldo offline)
-            <input id="geminiKeyInp" type="password" class="mono" placeholder="Opcional…" value="${esc(state.profile.geminiKey || '')}">
-          </label>
           <input type="hidden" id="sbUrl" value="${esc(state.cloud.url)}">
           <input type="hidden" id="sbKey" value="${esc(state.cloud.anonKey)}">
         </div>
@@ -1772,8 +1860,37 @@ function renderSettings() {
   `;
 
   document.getElementById('setName')?.addEventListener('change', async (e) => {
-    state.profile.name = e.target.value.trim() || 'Cooper';
+    state.profile.name = e.target.value.trim() || 'Agente';
     await saveState(); toast('Alias actualizado.');
+  });
+  document.getElementById('setWeight')?.addEventListener('change', async (e) => {
+    const v = Number(e.target.value);
+    if (v >= 25 && v <= 300) {
+      state.profile.weightKg = Math.round(v * 10) / 10;
+      state.weightLog = Array.isArray(state.weightLog) ? state.weightLog : [];
+      const td = todayISO();
+      const idx = state.weightLog.findIndex((x) => x.date === td);
+      if (idx >= 0) state.weightLog[idx].kg = state.profile.weightKg;
+      else state.weightLog.push({ date: td, kg: state.profile.weightKg });
+      await saveState(); renderSettings(); toast('Peso guardado.');
+    }
+  });
+  document.getElementById('setHeight')?.addEventListener('change', async (e) => {
+    const v = Number(e.target.value);
+    if (v >= 120 && v <= 235) { state.profile.heightCm = Math.round(v); await saveState(); renderSettings(); toast('Talla guardada.'); }
+  });
+  document.getElementById('setAge')?.addEventListener('change', async (e) => {
+    const v = Number(e.target.value);
+    if (v >= 14 && v <= 105) { state.profile.age = Math.round(v); await saveState(); renderSettings(); toast('Edad guardada.'); }
+  });
+  document.getElementById('setSex')?.addEventListener('change', async (e) => {
+    state.profile.sex = e.target.value || null; await saveState(); renderSettings();
+  });
+  document.getElementById('setWork')?.addEventListener('change', async (e) => {
+    state.profile.workDemand = e.target.value; await saveState(); renderSettings();
+  });
+  document.getElementById('setGoal')?.addEventListener('change', async (e) => {
+    state.profile.goal = e.target.value; await saveState(); renderSettings();
   });
   document.getElementById('setUnit')?.addEventListener('change', async (e) => {
     state.profile.unit = e.target.value;
@@ -1820,7 +1937,7 @@ function renderSettings() {
   });
   document.getElementById('settingsGoAdmin')?.addEventListener('click', () => setView('admin'));
   document.getElementById('settingsReopenOnboarding')?.addEventListener('click', () => openOnboarding(1));
-  document.getElementById('settingsLogoutBtn')?.addEventListener('click', handleLogout);
+  document.getElementById('settingsLogoutBtn')?.addEventListener('click', confirmLogout);
   document.getElementById('saveCloudBtn')?.addEventListener('click', async () => {
     state.cloud.url = document.getElementById('sbUrl').value.trim();
     state.cloud.anonKey = document.getElementById('sbKey').value.trim();
@@ -1908,7 +2025,7 @@ function showAuthView(kind = 'auth') {
           setPendingInvite('');
           await dbSet(userAccessKey(), myAccess);
           authBusy = false; authError = '';
-          toast('Acceso activado. Bienvenido a Twins Fire.');
+          toast('Acceso activado. Bienvenido a TwinFire.');
           await enterAuthenticatedApp();
         } catch (e) {
           authBusy = false;
@@ -1936,7 +2053,7 @@ function showAuthView(kind = 'auth') {
         const res = await cloud.signInWithCode(state.cloud, code, password, alias);
         cloudSession = res.session;
         authBusy = false; authError = '';
-        toast(res.isNew ? 'Cuenta creada. Bienvenido a Twins Fire.' : 'Sesión iniciada.');
+        toast(res.isNew ? 'Cuenta creada. Bienvenido a TwinFire.' : 'Sesión iniciada.');
         await verifyAccessAndBoot();
       } catch (e) {
         authBusy = false;
@@ -2107,8 +2224,8 @@ async function enterAuthenticatedApp() {
     return;
   }
 
-  // Recuperación automática de sesión activa tras cierre forzado (<12 h)
-  if (pendingDraft?.exercises?.some((e) => e.sets?.some((s) => s.done))) {
+  // Recuperación automática de sesión activa tras cierre forzado (<12 h) — solo en Móvil/APK
+  if (!isDesktopMode() && pendingDraft?.exercises?.some((e) => e.sets?.some((s) => s.done))) {
     workoutDraft = pendingDraft;
     selectedDayIdx = workoutDraft.dayIndex ?? todayDayIndex();
     activeWorkoutExIdx = pendingDraftMeta.exIdx || 0;
@@ -2116,6 +2233,8 @@ async function enterAuthenticatedApp() {
     currentView = 'workout';
     document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === 'workout'));
     toast('Sesión en curso recuperada automáticamente.');
+  } else if (isDesktopMode()) {
+    currentView = 'analytics';
   }
 
   authGateEl.classList.add('hidden');
@@ -2226,11 +2345,51 @@ async function verifyAccessAndBoot() {
   }
 }
 
+async function confirmLogout() {
+  const uid = cloudSession?.user?.id;
+  let pend = 0;
+  try { pend = await getPendingSyncCount(uid); } catch {}
+  if (pend > 0) {
+    openModal(`
+      <div class="stack" style="gap:10px">
+        <strong style="font-size:16px">Cambios sin sincronizar</strong>
+        <p class="small muted" style="margin:0">Tienes ${pend} ${pend === 1 ? 'cambio pendiente' : 'cambios pendientes'} en este dispositivo.</p>
+        <div class="stack" style="gap:8px">
+          ${navigator.onLine ? `<button type="button" class="btn btn-primary" id="loSyncExitBtn" style="min-height:44px">Sincronizar y salir</button>` : ''}
+          <button type="button" class="btn btn-danger" id="loForceExitBtn" style="min-height:44px">Salir igual</button>
+          <button type="button" class="btn btn-ghost" id="loCancelBtn" style="min-height:44px">Cancelar</button>
+        </div>
+      </div>
+    `);
+    document.getElementById('loCancelBtn')?.addEventListener('click', closeModal);
+    document.getElementById('loForceExitBtn')?.addEventListener('click', () => { closeModal(); handleLogout(); });
+    document.getElementById('loSyncExitBtn')?.addEventListener('click', async () => {
+      try {
+        const merged = await cloud.syncAll(state, computeStreak(state.workouts));
+        state.workouts = merged.workouts;
+        state.meals = merged.meals;
+        if (merged.routine) state.routine = merged.routine;
+        await dbSet(userStateKey(uid), state);
+      } catch {}
+      closeModal();
+      await handleLogout();
+    });
+    return;
+  }
+  await handleLogout();
+}
+
 async function handleLogout() {
+  const prevUid = cloudSession?.user?.id;
   if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
   try { voiceOrb?.close(); } catch {}
   try { await cloud.signOut(state.cloud); } catch {}
   try { await cancelTimer(); } catch {}
+  try {
+    localStorage.removeItem(prevUid ? `tf_draft_mirror:${prevUid}` : 'tf_draft_mirror');
+    sessionStorage.removeItem('tf_pending_code');
+    localStorage.removeItem('tf_voice_expanded');
+  } catch {}
   cloudSession = null;
   myAccess = null;
   myLeagues = [];
@@ -2242,8 +2401,8 @@ async function handleLogout() {
   const defCloud = defaultState().cloud;
   state = defaultState();
   state.cloud = { ...defCloud };
-  currentView = 'home';
-  document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === 'home'));
+  currentView = isDesktopMode() ? 'analytics' : 'home';
+  document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === currentView));
   authMode = 'login';
   authError = '';
   authBusy = false;
@@ -2313,9 +2472,9 @@ function renderAdmin() {
       toast(`Copiado: ${code}`);
     },
     onShareInvite: async (code, note) => {
-      const msg = `Te invité a Twins Fire${note ? ` (${note})` : ''}. Entra a https://twins-fire.vercel.app → "Tengo código" y usa tu código de un solo uso: ${code}`;
+      const msg = `Te invité a TwinFire${note ? ` (${note})` : ''}. Entra a https://twins-fire.vercel.app → "Tengo código" y usa tu código de un solo uso: ${code}`;
       if (navigator.share) {
-        try { await navigator.share({ title: 'Invitación Twins Fire', text: msg }); return; } catch {}
+        try { await navigator.share({ title: 'Invitación TwinFire', text: msg }); return; } catch {}
       }
       await navigator.clipboard?.writeText(msg).catch(() => {});
       toast('Mensaje de invitación copiado.');
@@ -2376,6 +2535,16 @@ async function init() {
       if (currentView === 'admin') renderAdmin();
     }
   }));
+
+  // Wire source ⓘ popovers, visible Logoff buttons, and responsive platform switches
+  bindSourceDelegation(document.body, openModal, closeModal, esc);
+  document.getElementById('sidebarLogoutBtn')?.addEventListener('click', confirmLogout);
+  document.getElementById('mobileLogoutBtn')?.addEventListener('click', confirmLogout);
+  bindPlatformListener((isDesk) => {
+    if (document.body.classList.contains('auth-locked')) return;
+    if (isDesk && (currentView === 'workout' || currentView === 'home')) currentView = 'analytics';
+    render();
+  });
 
   // Wire monotonic timer bar
   document.getElementById('restSubBtn')?.addEventListener('click', () => adjustTimer(-15));

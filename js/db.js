@@ -110,11 +110,11 @@ export function todayDayIndex() {
 export function defaultState() {
   return {
     profile: {
-      name: 'Cooper',
-      sex: 'male',
-      age: 24,
-      heightCm: 176,
-      weightKg: 76,
+      name: 'Agente',
+      sex: null,
+      age: null,
+      heightCm: null,
+      weightKg: null,
       goal: 'recomp',
       level: 'intermediate',
       unit: 'kg',
@@ -131,6 +131,7 @@ export function defaultState() {
         { active: false, minutes: 0,  energy: 'low'  }  // Dom
       ]
     },
+    weightLog: [],
     routine: null,
     specialOverride: null,
     workouts: [],

@@ -938,6 +938,7 @@ body.auth-locked .voice-sheet-backdrop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  color: var(--text-primary);
 }
 .mascot-avatar {
   width: 34px;
@@ -946,18 +947,188 @@ body.auth-locked .voice-sheet-backdrop {
   overflow: hidden;
   border: 1px solid var(--border-strong);
   background: var(--bg-card);
-}
-.mascot-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center top;
-  display: block;
-}
-.char-hero-img {
-  height: 92px;
-  width: auto;
-  object-fit: contain;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.14));
+  color: var(--text-primary);
 }
+
+/* ==================== TwinFire v3: Stickmans, ⓘ Popovers, Charts, Ledger, Nav ==================== */
+.stickman-svg { width: 34px; height: 34px; display: block; }
+.mascot-avatar .stickman-svg { width: 26px; height: 26px; }
+.hero-stickman { width: 64px; height: 84px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--text-primary); }
+.stickman-hero { width: 100%; height: 100%; display: block; }
+.stickman-demo { width: 100%; max-width: 220px; height: auto; display: block; margin: 0 auto; color: var(--text-primary); }
+
+.tf-icon { display: inline-block; flex-shrink: 0; vertical-align: middle; }
+.rot-180 { transform: rotate(180deg); transition: transform 180ms ease; }
+.nav-divider { height: 1px; background: var(--border-hairline); margin: 8px 10px; }
+.icon-btn-head { min-width: 38px !important; min-height: 38px !important; padding: 0 !important; display: inline-flex !important; align-items: center; justify-content: center; }
+.logout-btn { margin-top: 6px; color: var(--text-secondary); }
+.logout-btn:hover { color: var(--state-alert); background: var(--state-alert-bg); }
+
+/* Botón discreto ⓘ y popover de fuente científica */
+.info-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-icon);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.info-btn:hover, .info-btn:focus-visible { background: var(--bg-hover); color: var(--text-primary); outline: none; }
+@media (max-width: 640px) {
+  .info-btn { min-width: 36px; min-height: 36px; }
+}
+.src-sheet { display: flex; flex-direction: column; gap: 10px; }
+.src-val { font-size: 20px; font-weight: 600; color: var(--text-primary); }
+.src-block { padding-top: 10px; border-top: 1px solid var(--border-hairline); display: flex; flex-direction: column; gap: 6px; }
+.src-lbl { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-icon); }
+.src-kv { display: flex; flex-direction: column; gap: 4px; }
+.src-kv > div { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-secondary); }
+.src-kv strong { color: var(--text-primary); font-weight: 500; }
+.src-ref { padding: 8px 10px; border-radius: var(--radius-block); background: var(--bg-grouped); border: 1px solid var(--border-hairline); display: flex; flex-direction: column; gap: 3px; }
+.src-link { display: inline-flex; align-items: center; gap: 4px; color: var(--text-primary); text-decoration: none; margin-top: 2px; font-weight: 500; }
+.src-link:hover { text-decoration: underline; }
+
+/* Cooper desglose biomecánico — sin recuadro blanco en Dark */
+.biomech-diagram-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 14px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-block);
+  background: var(--bg-grouped);
+  color: var(--text-primary);
+}
+.biomech-vector { width: 120px; height: 90px; display: flex; align-items: center; justify-content: center; }
+.biomech-vector svg { width: 100%; height: 100%; }
+.biomech-gif-toggle { width: 100%; text-align: center; margin-top: 4px; }
+.biomech-gif-toggle summary::-webkit-details-marker { display: none; }
+.biomech-gif-frame {
+  margin-top: 10px;
+  padding: 8px;
+  border-radius: var(--radius-block);
+  background: #FFFFFF;
+  border: 1px solid var(--border-hairline);
+  max-width: 280px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.biomech-gif-frame img { width: 100%; height: auto; display: block; border-radius: 8px; }
+
+/* Filas limpias de ejercicios en Rutinas (cero GIF recortado) */
+.rt-ex-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-block);
+  background: var(--bg-grouped);
+}
+.rt-ex-icon {
+  width: 44px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+.rt-ex-icon svg { width: 100%; height: 100%; }
+
+/* Gráficas interactivas v3 */
+.tf-chart-svg { width: 100%; height: auto; display: block; }
+.chart-scrubber {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: var(--radius-control);
+  background: var(--bg-grouped);
+  border: 1px solid var(--border-hairline);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.chart-scrubber strong { color: var(--text-primary); }
+.chart-dot, .chart-bar-item { cursor: pointer; outline: none; transition: opacity 140ms ease; }
+.chart-dot:hover, .chart-dot:focus, .chart-bar-item:hover, .chart-bar-item:focus { opacity: 0.85; }
+.chart-empty {
+  padding: 28px 16px;
+  text-align: center;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-block);
+  background: var(--bg-grouped);
+}
+.chart-single {
+  padding: 16px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-block);
+  background: var(--bg-grouped);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chart-single-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.chart-single-val { font-size: 26px; font-weight: 600; color: var(--text-primary); letter-spacing: -0.02em; }
+.chart-single-val span { font-size: 14px; font-weight: 400; color: var(--text-secondary); }
+.chart-single-bar { height: 6px; border-radius: 999px; background: var(--bg-hover); overflow: hidden; }
+.chart-single-bar > i { display: block; height: 100%; border-radius: 999px; background: var(--accent-primary); }
+.seg-inline { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--radius-control); border: 1px solid var(--border-hairline); background: var(--bg-grouped); }
+.seg-inline .chip { border-color: transparent; background: transparent; padding: 4px 9px; font-size: 12px; min-height: 28px; }
+.seg-inline .chip.active { background: var(--bg-card); border-color: var(--border-strong); color: var(--text-primary); }
+
+/* Historial expandible estilo Notion */
+.hist-row { border: 1px solid var(--border-hairline); border-radius: var(--radius-block); background: var(--bg-grouped); overflow: hidden; }
+.hist-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  min-height: 52px;
+}
+.hist-head:hover { background: var(--bg-hover); }
+.hist-body { padding: 8px 12px 12px; border-top: 1px solid var(--border-hairline); display: flex; flex-direction: column; gap: 6px; }
+.hist-ex { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--text-primary); }
+
+/* Mapa muscular focus/hover */
+.bm-muscle:hover path, .bm-muscle:focus path { stroke: var(--accent-primary); stroke-width: 1.8; }
+.bm-muscle:focus { outline: none; }
+
+/* PC-only notice when visiting #workout directly */
+.pc-phone-card {
+  max-width: 440px;
+  margin: 48px auto;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 24px;
+}
+
+/* Consistencia de tipografía Inter en chips de salsa / comida */
+.chip, .drag-food, select, input, button { font-family: var(--font-sans); }

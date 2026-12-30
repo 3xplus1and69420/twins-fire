@@ -1,7 +1,7 @@
 {
-  "name": "TWINS FIRE — Performance & Fuel",
-  "short_name": "Twins Fire",
-  "description": "Rutinas adaptables, registro de entrenamiento, nutrición por regla de los tercios y ligas con amigos.",
+  "name": "TWINFIRE — Performance & Fuel",
+  "short_name": "TwinFire",
+  "description": "Estadísticas, nutrición basada en evidencia, rutinas adaptables y entrenamiento móvil.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

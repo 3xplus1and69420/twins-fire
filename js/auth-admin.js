@@ -44,12 +44,12 @@ export function renderAuthGate({
 }) {
   root.classList.remove('hidden');
   root.innerHTML = `
-    <div class="auth-card" role="region" aria-label="Acceso a Twins Fire con código y contraseña">
+    <div class="auth-card" role="region" aria-label="Acceso a TwinFire con código y contraseña">
       <div class="auth-brand">
-        <img src="./assets/logo.svg" alt="Twins Fire">
+        <img src="./assets/logo.svg" alt="TwinFire">
         <div>
-          <div class="brand-title" style="font-size:24px">TWINS FIRE</div>
-          <div class="small muted">Acceso privado · código y contraseña</div>
+          <div class="brand-title" style="font-size:24px">TWINFIRE</div>
+          <div class="small muted">Código y contraseña</div>
         </div>
       </div>
 
@@ -136,9 +136,9 @@ export function renderAccessStatusGate({
   root.innerHTML = `
     <div class="auth-card" role="region" aria-label="Estado de acceso">
       <div class="auth-brand">
-        <img src="./assets/logo.svg" alt="Twins Fire">
+        <img src="./assets/logo.svg" alt="TwinFire">
         <div>
-          <div class="brand-title" style="font-size:22px">TWINS FIRE</div>
+          <div class="brand-title" style="font-size:22px">TWINFIRE</div>
           <div class="small muted">${esc(access?.email || '')}</div>
         </div>
       </div>
@@ -200,7 +200,7 @@ export function renderAdminView({
     <div class="view-header">
       <div>
         <h1 class="view-title">Administración</h1>
-        <p class="view-sub">Códigos de un solo uso y control de quién entra o sale de Twins Fire.</p>
+        <p class="view-sub">Códigos de un solo uso y control de acceso en TwinFire.</p>
       </div>
       <button class="btn btn-ghost" id="adminRefreshBtn">${loading ? 'Actualizando…' : 'Actualizar'}</button>
     </div>

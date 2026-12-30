@@ -11,7 +11,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'QUERY_TOO_SHORT', articles: [] });
   }
   const max = Math.max(1, Math.min(5, Number(req.query?.max) || 3));
-  const email = process.env.NCBI_CONTACT_EMAIL || 'twinsfire-app@example.com';
+  const email = process.env.NCBI_CONTACT_EMAIL || 'twinfire-app@example.com';
   const keyParam = process.env.NCBI_API_KEY ? `&api_key=${encodeURIComponent(process.env.NCBI_API_KEY)}` : '';
 
   try {
@@ -33,11 +33,18 @@ export default async function handler(req, res) {
     const articles = ids.map((pmid) => {
       const a = sumData?.result?.[pmid];
       if (!a) return null;
+      const authors = Array.isArray(a.authors)
+        ? a.authors.slice(0, 3).map((au) => au.name).filter(Boolean).join(', ') + (a.authors.length > 3 ? ' et al.' : '')
+        : '';
+      const doiObj = Array.isArray(a.articleids) ? a.articleids.find((x) => x.idtype === 'doi') : null;
       return {
         pmid,
+        doi: doiObj?.value || '',
         title: String(a.title || '').replace(/<[^>]+>/g, '').trim(),
+        authors,
         source: a.fulljournalname || a.source || 'PubMed',
-        year: String(a.pubdate || '').slice(0, 4)
+        year: String(a.pubdate || '').slice(0, 4),
+        url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`
       };
     }).filter(Boolean);
 

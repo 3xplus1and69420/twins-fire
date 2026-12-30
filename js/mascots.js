@@ -1,32 +1,136 @@
-// Sistema de 3 mascotas ilustradas (arte oficial de Cooper, Harry Truman y Bob)
-// Cooper (biomecánica/técnica), Harry Truman (medicina del ejercicio), Bob (solo ante riesgo real).
+// Sistema de 3 mascotas stickman vectoriales minimalistas (SVG puro, fondo transparente, Light/Dark)
+// Cooper (técnica y biomecánica), Harry Truman (medicina del ejercicio), Bob (solo alertas de riesgo real).
 
-export const MASCOT_ASSETS = {
-  cooper: {
-    avatar: './assets/mascots/cooper-avatar.png',
-    full:   './assets/mascots/cooper-full.png',
-    coffee: './assets/mascots/cooper-coffee.png',
-    run:    './assets/mascots/cooper-run.png'
-  },
-  harry: {
-    avatar: './assets/mascots/harry-avatar.png',
-    full:   './assets/mascots/harry-full.png',
-    run:    './assets/mascots/harry-run.png'
-  },
-  bob: {
-    avatar:   './assets/mascots/bob-avatar.png',
-    full:     './assets/mascots/bob-warn.png',
-    warn:     './assets/mascots/bob-warn.png',
-    deadlift: './assets/mascots/bob-deadlift.png',
-    run:      './assets/mascots/bob-run.png'
-  }
-};
+const BASE_ATTR = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+
+function cooperAvatarSVG() {
+  return `<svg class="stickman-svg" viewBox="0 0 48 48" ${BASE_ATTR} aria-hidden="true">
+    <path d="M18 15c2-4 10-5 13-1"/>
+    <circle cx="24" cy="21" r="7"/>
+    <path d="M21.5 20.5h.01M26.5 20.5h.01"/>
+    <path d="M21.5 24c1.4 1.3 3.6 1.3 5 0"/>
+    <path d="M24 28v11M16 33l8-3 8 3M19 44l5-5 5 5"/>
+    <rect x="31" y="29" width="7" height="7" rx="1.5"/>
+    <path d="M38 31h1.5a1.5 1.5 0 0 1 0 3H38"/>
+  </svg>`;
+}
+
+function harryAvatarSVG() {
+  return `<svg class="stickman-svg" viewBox="0 0 48 48" ${BASE_ATTR} aria-hidden="true">
+    <path d="M12 18h24"/>
+    <path d="M17 18l1.6-7.5c.4-1.5 2-2.2 3.4-1.7l2 .7 2-.7c1.4-.5 3 .2 3.4 1.7L31 18"/>
+    <circle cx="24" cy="24.5" r="6.2"/>
+    <path d="M21.8 24h.01M26.2 24h.01"/>
+    <path d="M21.8 27.2c1.3 1 3.1 1 4.4 0"/>
+    <path d="M24 30.7v9.3M16.5 36l7.5-3 7.5 3"/>
+    <circle cx="26.8" cy="35" r="2" fill="var(--state-pr)" stroke="none"/>
+  </svg>`;
+}
+
+function bobAvatarSVG() {
+  return `<svg class="stickman-svg" viewBox="0 0 48 48" ${BASE_ATTR} aria-hidden="true">
+    <path d="M15 21c-2-5 1-10 4-9 1-4 8-4 10 0 4-1 7 4 4 10"/>
+    <path d="M14 25c-1 2 0 4 1 5M34 25c1 2 0 4-1 5"/>
+    <circle cx="24" cy="23" r="6.5"/>
+    <circle cx="21.6" cy="22" r="0.8" fill="currentColor" stroke="none"/>
+    <circle cx="26.4" cy="22" r="0.8" fill="currentColor" stroke="none"/>
+    <path d="M21 26.5c1.8-1.4 4.2-1.4 6 0"/>
+    <path d="M24 29.5v10.5M16 35l8-3 5-2"/>
+    <path d="M37 14l6 11H31l6-11z" stroke="var(--state-alert)" fill="var(--state-alert-bg)"/>
+    <path d="M37 18v3.2M37 23.2h.01" stroke="var(--state-alert)"/>
+  </svg>`;
+}
 
 export const MASCOT_SVGS = {
-  cooper: `<img class="mascot-img" src="${MASCOT_ASSETS.cooper.avatar}" alt="Cooper" decoding="async">`,
-  harry:  `<img class="mascot-img" src="${MASCOT_ASSETS.harry.avatar}" alt="Harry Truman" decoding="async">`,
-  bob:    `<img class="mascot-img" src="${MASCOT_ASSETS.bob.avatar}" alt="Bob" decoding="async">`
+  cooper: cooperAvatarSVG(),
+  harry:  harryAvatarSVG(),
+  bob:    bobAvatarSVG()
 };
+
+export const MASCOT_HERO_SVGS = {
+  cooper: `<svg class="stickman-hero" viewBox="0 0 72 96" ${BASE_ATTR} aria-label="Cooper">
+    <path d="M26 17c3-6 14-7 19-2"/>
+    <circle cx="35" cy="25" r="9.5"/>
+    <path d="M31.5 24h.01M38.5 24h.01M31.5 29c2 1.7 5 1.7 7 0"/>
+    <path d="M35 34.5V62M35 62L25 88M35 62l10 26"/>
+    <path d="M35 42l-13 9 2 10"/>
+    <path d="M35 42l14 4 4-3"/>
+    <rect x="52" y="38" width="9" height="10" rx="2"/>
+    <path d="M61 40.5h2a2 2 0 0 1 0 4h-2"/>
+    <path d="M55 34c0-2 2-2 2-4M58.5 34c0-2 2-2 2-4" stroke-opacity="0.55" stroke-width="1.5"/>
+  </svg>`,
+  harry: `<svg class="stickman-hero" viewBox="0 0 72 96" ${BASE_ATTR} aria-label="Harry Truman">
+    <path d="M18 22h36"/>
+    <path d="M25 22l2.4-11c.5-2.1 2.7-3.1 4.6-2.4l4 1.2 4-1.2c1.9-.7 4.1.3 4.6 2.4L47 22"/>
+    <circle cx="36" cy="31" r="9"/>
+    <path d="M32.5 30h.01M39.5 30h.01M32.5 34.5c2 1.5 5 1.5 7 0"/>
+    <path d="M36 40v24M36 64L27 88M36 64l9 24"/>
+    <path d="M36 47l-14 6 2 8"/>
+    <path d="M36 47l14-4 5-5"/>
+    <rect x="13" y="54" width="12" height="15" rx="2" fill="var(--bg-grouped)"/>
+    <path d="M16 59h6M16 63h4" stroke-width="1.5"/>
+    <polygon points="41,49 42,51.2 44.4,51.4 42.6,53 43.1,55.3 41,54.1 38.9,55.3 39.4,53 37.6,51.4 40,51.2" fill="var(--state-pr)" stroke="none"/>
+  </svg>`,
+  bob: `<svg class="stickman-hero" viewBox="0 0 78 96" ${BASE_ATTR} aria-label="Bob">
+    <path d="M21 26c-3-7 2-14 6-13 2-5 11-5 13 0 5-1 10 5 6 13"/>
+    <path d="M19 31c-2 3-1 6 1 8M45 31c2 3 1 6-1 8"/>
+    <circle cx="32" cy="28" r="9"/>
+    <circle cx="28.5" cy="27" r="1.1" fill="currentColor" stroke="none"/>
+    <circle cx="35.5" cy="27" r="1.1" fill="currentColor" stroke="none"/>
+    <path d="M28 33c2.4-1.9 5.6-1.9 8 0"/>
+    <path d="M32 37v25M32 62L22 88M32 62l10 26"/>
+    <path d="M32 45l16-6 7-8M32 45l-13 8"/>
+    <path d="M58 14l14 24H44L58 14z" stroke="var(--state-alert)" fill="var(--state-alert-bg)"/>
+    <path d="M58 22v8M58 33.5h.01" stroke="var(--state-alert)" stroke-width="2.4"/>
+  </svg>`
+};
+
+export const BOB_BAD_DEADLIFT_SVG = `<svg class="stickman-demo" viewBox="0 0 180 120" ${BASE_ATTR} aria-label="Postura incorrecta con espalda redondeada">
+  <line x1="20" y1="106" x2="160" y2="106" stroke-opacity="0.2" stroke-dasharray="4 4"/>
+  <!-- Barra -->
+  <line x1="24" y1="88" x2="156" y2="88" stroke-width="3"/>
+  <rect x="30" y="70" width="9" height="36" rx="2" fill="var(--bg-hover)"/>
+  <rect x="141" y="70" width="9" height="36" rx="2" fill="var(--bg-hover)"/>
+  <!-- Bob stickman espalda redondeada -->
+  <path d="M72 62c10-22 28-24 40-10" stroke="var(--state-alert)" stroke-width="2.6"/>
+  <path d="M72 62L62 104M72 62l14 24-4 18"/>
+  <path d="M112 52L108 88M104 54L92 88"/>
+  <circle cx="122" cy="40" r="8.5"/>
+  <path d="M119 39h.01M125 39h.01M119 43.5c2-1.2 4-1.2 6 0"/>
+  <path d="M114 33c1-4 7-6 11-3 3-1 6 3 4 7" stroke-width="1.6"/>
+  <path d="M84 36l-4-8M92 31l-1-9M100 32l4-8" stroke="var(--state-alert)" stroke-width="1.5" stroke-opacity="0.75"/>
+</svg>`;
+
+function runnerStickmanSVG(kind) {
+  if (kind === 'harry') {
+    return `<svg class="tf-chase-svg tf-runner-harry" viewBox="0 0 64 76" ${BASE_ATTR}>
+      <path d="M22 14h24"/><path d="M27 14l2-7.5c.4-1.4 2-2 3.3-1.4l1.7.7 1.7-.7c1.3-.6 2.9 0 3.3 1.4L41 14"/>
+      <circle cx="34" cy="21" r="6.5"/>
+      <polygon points="33,33 34,35 36.2,35.2 34.5,36.6 35,38.8 33,37.6 31,38.8 31.5,36.6 29.8,35.2 32,35" fill="var(--state-pr)" stroke="none"/>
+      <path d="M32 27.5L26 48M30 34l14-4 5-6M30 34l-12 6 2 8"/>
+      <path d="M26 48l16 7 4 13M26 48l-13 6-6 13"/>
+    </svg>`;
+  }
+  if (kind === 'cooper') {
+    return `<svg class="tf-chase-svg tf-runner-cooper" viewBox="0 0 64 76" ${BASE_ATTR}>
+      <path d="M27 14c3-4 11-5 14-1"/>
+      <circle cx="34" cy="20" r="6.5"/>
+      <path d="M32 26.5L26 47M30 33l15-3 4-7M30 33l-12 7 3 8"/>
+      <path d="M26 47l16 8 3 13M26 47l-13 7-5 13"/>
+    </svg>`;
+  }
+  return `<svg class="tf-chase-svg tf-runner-bob" viewBox="0 0 70 76" ${BASE_ATTR}>
+    <path d="M24 18c-5-2-6-6-2-8 2-4 9-5 12-1 4-2 8 1 6 6"/>
+    <path d="M20 22l-6-1M19 25l-5 2"/>
+    <circle cx="34" cy="19" r="6.8"/>
+    <circle cx="36" cy="18" r="0.8" fill="currentColor" stroke="none"/>
+    <path d="M33 22.5c1.5-1 3-1 4 0"/>
+    <path d="M31 25.8L25 46M29 32l17-7 4-6M29 32l-13 4-3 7"/>
+    <path d="M25 46l18 6 7 15M25 46l-13 8-4 14"/>
+    <path d="M54 9l8 14H46L54 9z" stroke="var(--state-alert)" fill="var(--state-alert-bg)"/>
+    <path d="M54 14v4.2M54 20.5h.01" stroke="var(--state-alert)" stroke-width="1.9"/>
+  </svg>`;
+}
 
 export const MASCOT_META = {
   cooper: { name: 'Cooper', role: 'Técnica y biomecánica' },
@@ -35,47 +139,45 @@ export const MASCOT_META = {
 };
 
 const PATTERN_CUES = {
-  push_h:    'Escápulas retraídas y firmes contra el banco o suelo. Baja con control en 2 s y empuja sin bloquear los codos de golpe.',
-  push_v:    'Costillas abajo y glúteos apretados para no arquear la zona lumbar. Antebrazos perpendiculares al suelo.',
-  pull_v:    'Inicia deprimiendo los hombros antes de doblar los codos; lleva el pecho hacia la barra o el agarre.',
-  pull_h:    'Estira el dorsal al frente sin redondear la espalda y tira llevando el codo cerca del costado.',
-  push_iso:  'Mantén una ligera flexión fija en el codo y concéntrate en acercar los bíceps al centro.',
-  pull_iso:  'Tira hacia la frente/orejas rotando los pulgares atrás; controla el regreso sin tirones.',
-  delts_iso: 'Eleva con el brazo casi recto en plano escapular (~30° al frente), evitando encoger los trapecios.',
-  biceps:    'Codos fijos pegados al costado; sube sin balancear la cadera y baja lento.',
-  triceps:   'Codos apuntando quietos en el mismo ángulo; extiende por completo y evita mover el hombro.',
-  squat:     'Rodillas siguiendo la punta de los pies, torso firme y profundidad controlada sin perder el talón.',
-  hinge:     'Empuja la cadera hacia atrás manteniendo la espalda neutra y la carga rozando los muslos.',
-  quad_iso:  'Pausa 1 segundo arriba con rodilla extendida y baja despacio sin golpear las placas.',
-  ham_iso:   'Cadera pegada al asiento o banco; controla la vuelta para proteger la inserción distal.',
-  calves:    'Pausa breve abajo para quitar el rebote y sube todo lo que permita tu tobillo.',
-  core:      'Lleva el ombligo suavemente hacia la columna y exhala; evita arquear la zona lumbar.',
-  cardio:    'Mantén cadencia constante y respiración fluida; si es intervalo, prioriza técnica en las últimas rondas.'
+  push_h:    'Escápulas firmes contra el banco. Baja en 2 s y empuja sin bloquear codos.',
+  push_v:    'Costillas abajo y glúteos activos. Antebrazos perpendiculares al suelo.',
+  pull_v:    'Deprime hombros antes de flexionar codos; lleva el pecho hacia el agarre.',
+  pull_h:    'Estira el dorsal sin redondear la espalda y tira con el codo cerca del costado.',
+  push_iso:  'Ligera flexión fija en el codo; acerca los bíceps al centro con control.',
+  pull_iso:  'Tira hacia la frente rotando los pulgares atrás; regresa despacio.',
+  delts_iso: 'Eleva en plano escapular (~30° al frente) sin encoger trapecios.',
+  biceps:    'Codos quietos al costado; evita balancear la cadera.',
+  triceps:   'Codos fijos en el mismo ángulo; extiende sin mover el hombro.',
+  squat:     'Rodillas siguiendo la punta de los pies, torso firme y talón apoyado.',
+  hinge:     'Empuja la cadera atrás con espalda neutra y carga cerca de los muslos.',
+  quad_iso:  'Pausa 1 s arriba y baja con control sin golpear placas.',
+  ham_iso:   'Cadera pegada al asiento; controla la vuelta.',
+  calves:    'Pausa breve abajo para eliminar el rebote.',
+  core:      'Exhala llevando el ombligo suavemente hacia la columna.',
+  cardio:    'Cadencia constante y respiración fluida.'
 };
 
 export function getCooperCue(ex, { isUnilateral = false, asymmetryPct = 0 } = {}) {
-  const base = PATTERN_CUES[ex?.pat] || 'Controla la fase de bajada (2 s), respira continuo y evita compensaciones bruscas.';
+  const base = PATTERN_CUES[ex?.pat] || 'Controla la bajada (2 s), respira continuo y evita compensaciones.';
   if (asymmetryPct > 15) {
-    return `Detecto ${asymmetryPct}% de diferencia entre izquierda y derecha. Empieza cada serie con tu lado más débil e iguala las repeticiones con el otro.`;
+    return `Diferencia de ${asymmetryPct}% entre lados. Inicia cada serie con el lado más débil e iguala reps.`;
   }
-  if (isUnilateral) {
-    return `${base} Al hacerlo unilateral, mantén el tronco cuadrado (sin girar) y descansa igual para ambos lados.`;
-  }
+  if (isUnilateral) return `${base} En unilateral mantén el tronco cuadrado sin rotar.`;
   return base;
 }
 
 export function getHarryNote(ex, profile = {}) {
   const pats = new Set(profile?.pathologies || []);
   if (pats.has('hta') || pats.has('cardiac')) {
-    return 'En hipertensión o cardiopatía, evita contener el aire (Valsalva): exhala al hacer esfuerzo y respeta descansos ≥90 s (ACSM / SciELO).';
+    return 'Evita apnea (Valsalva): exhala al hacer esfuerzo y descansa ≥90 s.';
   }
   if (pats.has('diabetes')) {
-    return 'Combinar fuerza en grandes grupos musculares con trabajo aeróbico mejora la captación de glucosa y la sensibilidad a la insulina (OPS / LILACS).';
+    return 'Combinar fuerza en grandes grupos con trabajo aeróbico mejora la sensibilidad a la insulina.';
   }
   if (ex?.compound) {
-    return `Multiarticular (${ex.rest || 90}s desc.): genera mayor reclutamiento neuromuscular. Descansar 90–120 s mantiene la calidad mecánica en cada serie (PubMed).`;
+    return `Ejercicio multiarticular: descansar ${ex.rest || 90}–120 s sostiene la calidad mecánica.`;
   }
-  return 'Aislamiento seguro para acumular volumen efectivo con baja fatiga sistémica. Mantén 1–3 repeticiones en reserva (RIR) para progresar sin sobrecargar tendones.';
+  return 'Aislamiento para sumar volumen efectivo con baja fatiga. Deja 1–3 reps en reserva (RIR).';
 }
 
 const PAIN_RE = /\b(dolor|punzante|pinchazo|agudo|mareo|mareado|hinchaz[oó]n|adormecimiento|hormigueo|lesi[oó]n|pecho me duele|falta de aire|desmayo)\b/i;
@@ -90,29 +192,26 @@ export function detectBobRisk(ex, set, profile = {}, lastPerf = null) {
     return {
       level: 'alert',
       title: 'Posible señal de lesión',
-      message: 'Anotaste molestia aguda o síntoma de alarma. Baja la carga o cambia a una alternativa sin dolor; si persiste o hay mareo/hinchazón, pausa y consulta a un profesional.'
+      message: 'Anotaste dolor agudo o síntoma de alarma. Baja carga o detén la sesión y consulta a un profesional.'
     };
   }
-
   const avoid = Array.isArray(ex?.avoid) ? ex.avoid : [];
   const clash = avoid.find((a) => inj.has(a));
   if (clash) {
     const label = clash === 'lower_back' ? 'zona lumbar' : (clash === 'shoulder' ? 'hombro' : 'rodilla');
     return {
       level: 'warn',
-      title: `Cuidado con tu ${label}`,
-      message: `Este movimiento exige mucho a tu ${label}. Usa menos rango/carga o pulsa "Cambiar" por una variante más amable.`
+      title: `Cuidado con ${label}`,
+      message: `Alta exigencia para tu ${label}. Usa menos rango/carga o elige una alternativa.`
     };
   }
-
   if ((pats.has('hta') || pats.has('cardiac')) && ['Barbell_Deadlift', 'Barbell_Full_Squat', 'Handstand_Push-Ups'].includes(ex?.id)) {
     return {
       level: 'warn',
       title: 'Evita apnea y picos de presión',
-      message: 'Cargas máximas o posturas invertidas elevan la presión arterial. Prefiere 10–15 reps moderadas exhalando al subir.'
+      message: 'Prefiere cargas moderadas (10–15 reps) exhalando en cada esfuerzo.'
     };
   }
-
   const prevW = Number(lastPerf?.best?.weight) || 0;
   const curW = set?.laterality === 'unilateral'
     ? Math.max(Number(set?.sides?.L?.weight) || 0, Number(set?.sides?.R?.weight) || 0)
@@ -121,11 +220,10 @@ export function detectBobRisk(ex, set, profile = {}, lastPerf = null) {
     const pct = Math.round(((curW - prevW) / prevW) * 100);
     return {
       level: 'warn',
-      title: `Subida brusca de +${pct}%`,
-      message: `Pasaste de ${prevW} a ${curW} respecto a tu última marca. Sube en pasos de 2.5–5% para cuidar tendones y técnica.`
+      title: `Subida brusca (+${pct}%)`,
+      message: `Pasaste de ${prevW} a ${curW}. Sube en pasos de 2.5–5% para cuidar tendones.`
     };
   }
-
   return null;
 }
 
@@ -152,9 +250,9 @@ export function renderMascotPill(who, title, text, escFn, { open = false, action
 export function renderSplashSceneSVG() {
   return `
     <div class="tf-splash-chase" aria-hidden="true">
-      <img class="tf-chase-sprite tf-runner-harry" src="${MASCOT_ASSETS.harry.run}" alt="">
-      <img class="tf-chase-sprite tf-runner-cooper" src="${MASCOT_ASSETS.cooper.run}" alt="">
-      <img class="tf-chase-sprite tf-runner-bob" src="${MASCOT_ASSETS.bob.run}" alt="">
+      ${runnerStickmanSVG('harry')}
+      ${runnerStickmanSVG('cooper')}
+      ${runnerStickmanSVG('bob')}
       <div class="tf-chase-track"></div>
     </div>
   `;
