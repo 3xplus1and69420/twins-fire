@@ -642,6 +642,13 @@ body.auth-locked .voice-sheet-backdrop {
   flex-direction: column;
   gap: 10px;
   padding: 12px 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.voice-transcript::-webkit-scrollbar { width: 5px; }
+.voice-transcript::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
 }
 .vt-msg {
   padding: 9px 12px;
