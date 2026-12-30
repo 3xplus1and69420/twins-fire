@@ -1159,11 +1159,11 @@ body.auth-locked .voice-sheet-backdrop {
   font-weight: 600;
 }
 
-/* 5 pills de fatiga SIEMPRE en una sola fila compacta (sin "Excesivo" huérfano) */
+/* 5 pills de fatiga SIEMPRE en una sola fila compacta y sin recortar "Excesivo" */
 .fatigue-pills {
   display: flex;
   flex-wrap: nowrap !important;
-  gap: 5px;
+  gap: 4px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
@@ -1171,12 +1171,13 @@ body.auth-locked .voice-sheet-backdrop {
 }
 .fatigue-pills::-webkit-scrollbar { display: none; }
 .fatigue-pills .f-pill {
-  flex: 1 0 auto;
+  flex: 1 1 0;
+  min-width: 0;
   white-space: nowrap;
   text-align: center;
-  padding: 7px 9px;
+  padding: 7px 4px;
   min-height: 38px;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 /* Rutina v4: CTA central Nueva rutina + Wizard + GIFs + Tutorial Duolingo */
