@@ -9,8 +9,15 @@ export function computeTargets(profile) {
   const bmr = 10 * w + 6.25 * h - 5 * a + sexOffset;
 
   const activeDays = (profile.schedule || []).filter((d) => d.active && d.minutes >= 15).length;
-  const factor = activeDays <= 1 ? 1.32 : activeDays <= 3 ? 1.48 : activeDays <= 5 ? 1.6 : 1.72;
+  const baseByWork = { sedentary: 1.24, mixed: 1.34, active: 1.46, heavy: 1.60 };
+  const workBase = baseByWork[profile.workDemand] || 1.30;
+  const exerciseBonus = Math.min(0.32, activeDays * 0.055);
+  const factor = Math.min(1.90, Math.round((workBase + exerciseBonus) * 100) / 100);
   const tdee = Math.round(bmr * factor);
+
+  const bmi = Math.round((w / Math.pow(h / 100, 2)) * 10) / 10;
+  const bmiLabel = bmi < 18.5 ? 'Bajo peso' : bmi < 25 ? 'Normal' : bmi < 30 ? 'Sobrepeso' : 'Obesidad';
+  const whtr = profile.waistCm ? Math.round((Number(profile.waistCm) / h) * 100) / 100 : null;
 
   const goalMap = {
     lose:      { delta: -400, pPerKg: 2.0, label: 'Perder grasa',   plate: { protein: 0.25, carb: 0.25, veg: 0.50 }, plateText: '½ vegetales · ¼ proteína · ¼ carbos' },
@@ -25,7 +32,7 @@ export function computeTargets(profile) {
   const fatG = Math.round((kcal * 0.27) / 9);
   const carbsG = Math.max(60, Math.round((kcal - proteinG * 4 - fatG * 9) / 4));
 
-  return { bmr: Math.round(bmr), tdee, kcal, proteinG, carbsG, fatG, ...g };
+  return { bmr: Math.round(bmr), tdee, kcal, proteinG, carbsG, fatG, bmi, bmiLabel, whtr, activityFactor: factor, ...g };
 }
 
 export function calcItemMacros(food, portionId) {

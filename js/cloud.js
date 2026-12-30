@@ -69,8 +69,21 @@ export async function syncAll(state, streak) {
     if (error) throw error;
   }
 
-  // 2. Push rutina
-  if (state.routine) {
+  // 2. Routine sync (pull-first para no sobrescribir una rutina/onboarding completado en otro dispositivo)
+  const { data: remoteR, error: rErr } = await sb.from('routines').select('payload,updated_at').maybeSingle();
+  if (rErr) throw rErr;
+  const localObTs = state.routine?.meta?.onboardingProfile?.onboardingUpdatedAt || '';
+  const remoteObTs = remoteR?.payload?.meta?.onboardingProfile?.onboardingUpdatedAt || '';
+  const useRemoteRoutine = Boolean(
+    remoteR?.payload && (
+      !state.routine
+      || (remoteObTs && !localObTs)
+      || (remoteObTs && localObTs && remoteObTs > localObTs)
+      || (!localObTs && !remoteObTs && remoteR.updated_at && (!state.routine.createdAt || remoteR.updated_at > state.routine.createdAt))
+    )
+  );
+  const mergedRoutine = useRemoteRoutine ? remoteR.payload : state.routine;
+  if (!useRemoteRoutine && state.routine) {
     const { error } = await sb.from('routines').upsert({
       user_id: user.id,
       payload: state.routine,
@@ -155,12 +168,6 @@ export async function syncAll(state, streak) {
       });
     }
   }
-
-  const { data: remoteR, error: rErr } = await sb.from('routines').select('payload,updated_at').maybeSingle();
-  if (rErr) throw rErr;
-  const mergedRoutine = (!state.routine || (remoteR && remoteR.updated_at && (!state.routine.createdAt || remoteR.updated_at > state.routine.createdAt)))
-    ? (remoteR?.payload || state.routine)
-    : state.routine;
 
   return {
     workouts: [...wMap.values()].sort((a, b) => a.date.localeCompare(b.date)),

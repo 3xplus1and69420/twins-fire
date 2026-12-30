@@ -12,6 +12,7 @@ import { startTimer, adjustTimer, togglePauseTimer, cancelTimer, restoreTimer, b
 import { renderEquipmentDiagramSVG } from './diagrams.js';
 import { identifyMachineWithGemini } from './machine-lens.js';
 import { renderAuthGate, renderAccessStatusGate, renderAdminView } from './auth-admin.js';
+import { buildOnboardingDraft, applyOnboardingToProfile, renderOnboardingScreen } from './onboarding.js';
 import * as cloud from './cloud.js';
 
 const mainEl = document.getElementById('mainView');
@@ -51,6 +52,8 @@ let adminInvites = [];
 let adminMembers = [];
 let adminLoading = false;
 let syncTimer = null;
+let onboardingStep = 0;
+let onboardingDraft = null;
 let myLeagues = [];
 let activeLeagueId = '';
 let leagueBoard = [];
@@ -2139,6 +2142,15 @@ function renderSettings() {
           <button class="btn btn-ghost" id="settingsLogoutBtn">Cerrar sesión</button>
         </div>
         <div style="border-top:1px solid var(--border-hairline);padding-top:10px;margin-top:4px" class="stack">
+          <div class="row-between" style="gap:8px;flex-wrap:wrap">
+            <div>
+              <div class="small"><strong>Perfil clínico y estilo de vida</strong></div>
+              <div class="small dim tabular">
+                IMC ${computeTargets(state.profile).bmi} (${esc(computeTargets(state.profile).bmiLabel)})${state.profile.profession ? ` · ${esc(state.profile.profession)}` : ''}${state.profile.pathologies?.length ? ` · ${state.profile.pathologies.length} ant.` : ''}
+              </div>
+            </div>
+            <button class="btn btn-sm btn-ghost" id="settingsReopenOnboarding">Editar cuestionario</button>
+          </div>
           <div class="small muted">Servidor Supabase conectado (<span class="mono">twins-fire</span>). Clave Gemini activa en servidor seguro.</div>
           <label class="field">Clave Gemini local (opcional, solo respaldo offline)
             <input id="geminiKeyInp" type="password" class="mono" placeholder="Opcional…" value="${esc(state.profile.geminiKey || '')}">
@@ -2214,6 +2226,7 @@ function renderSettings() {
     toast(state.profile.geminiKey ? 'Clave Gemini guardada en este dispositivo.' : 'Clave Gemini eliminada.');
   });
   document.getElementById('settingsGoAdmin')?.addEventListener('click', () => setView('admin'));
+  document.getElementById('settingsReopenOnboarding')?.addEventListener('click', () => openOnboarding(1));
   document.getElementById('settingsLogoutBtn')?.addEventListener('click', handleLogout);
   document.getElementById('saveCloudBtn')?.addEventListener('click', async () => {
     state.cloud.url = document.getElementById('sbUrl').value.trim();
@@ -2392,35 +2405,124 @@ async function loadUserLocalState(uid) {
   pendingDraft = await dbGet(userDraftKey(uid), null);
 }
 
+function syncOnboardingToRoutine() {
+  if (!state.routine) return;
+  const p = state.profile;
+  state.routine.meta = {
+    ...(state.routine.meta || {}),
+    onboardingProfile: {
+      sex: p.sex, age: p.age, heightCm: p.heightCm, weightKg: p.weightKg,
+      waistCm: p.waistCm ?? null, sleepHours: p.sleepHours || null,
+      habits: p.habits || [], profession: p.profession || '',
+      workDemand: p.workDemand || 'mixed', shiftType: p.shiftType || 'day',
+      stressLevel: p.stressLevel || 'mid', goal: p.goal, level: p.level,
+      equipment: p.equipment || [], injuries: p.injuries || [], schedule: p.schedule || [],
+      dietPattern: p.dietPattern || 'omnivore', mealsPerDay: p.mealsPerDay || 3,
+      eatLocation: p.eatLocation || 'mixed', waterHabit: p.waterHabit || '1-2',
+      foodAvoid: p.foodAvoid || '', cookHabit: p.cookHabit || 'grilled',
+      pathologies: p.pathologies || [], medications: p.medications || '',
+      familyHistory: p.familyHistory || [],
+      onboardingCompleted: Boolean(p.onboardingCompleted),
+      onboardingSkipped: Boolean(p.onboardingSkipped),
+      onboardingUpdatedAt: p.onboardingUpdatedAt || null
+    }
+  };
+}
+
+function restoreOnboardingFromRoutine() {
+  const snap = state.routine?.meta?.onboardingProfile;
+  if (!snap) return;
+  const remoteTs = snap.onboardingUpdatedAt || '';
+  const localTs = state.profile?.onboardingUpdatedAt || '';
+  if ((snap.onboardingCompleted || snap.onboardingSkipped) && (!state.profile.onboardingCompleted || remoteTs > localTs)) {
+    state.profile = { ...state.profile, ...snap };
+  }
+}
+
+function openOnboarding(startStep = 0) {
+  onboardingStep = startStep;
+  onboardingDraft = buildOnboardingDraft(state.profile);
+  document.body.classList.add('auth-locked');
+  toggleAdminNav();
+  const draw = () => {
+    renderOnboardingScreen({
+      root: authGateEl,
+      esc,
+      userName: myAccess?.display_name || state.profile.name || 'Agente',
+      step: onboardingStep,
+      draft: onboardingDraft,
+      onStep: (next) => { onboardingStep = next; draw(); },
+      onSkip: async () => {
+        state.profile.onboardingSkipped = true;
+        state.profile.onboardingUpdatedAt = new Date().toISOString();
+        syncOnboardingToRoutine();
+        await saveState();
+        authGateEl.classList.add('hidden');
+        authGateEl.innerHTML = '';
+        document.body.classList.remove('auth-locked');
+        toggleAdminNav();
+        render();
+        toast('Puedes completarlo cuando quieras desde Ajustes.');
+      },
+      onComplete: async () => {
+        state.profile = applyOnboardingToProfile(state.profile, onboardingDraft);
+        state.routine = generateRoutine(state.profile, 0);
+        syncOnboardingToRoutine();
+        await saveState();
+        const t = computeTargets(state.profile);
+        authGateEl.classList.add('hidden');
+        authGateEl.innerHTML = '';
+        document.body.classList.remove('auth-locked');
+        toggleAdminNav();
+        currentView = 'home';
+        document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === 'home'));
+        render();
+        toast(`Plan listo: ${t.kcal} kcal · ${t.proteinG} g P · IMC ${t.bmi}`);
+      }
+    });
+  };
+  draw();
+}
+
 async function enterAuthenticatedApp() {
   const uid = cloudSession?.user?.id;
   await loadUserLocalState(uid);
-  authGateEl.classList.add('hidden');
-  authGateEl.innerHTML = '';
-  document.body.classList.remove('auth-locked');
-  toggleAdminNav();
   applyTheme();
   applyGlassOpacity();
   setTimerPrefs({ haptics: state.profile.haptics !== false, audioCue: Boolean(state.profile.audioCue) });
   await restoreTimer();
-  render();
 
+  // Sincronizar primero para recuperar perfil/onboarding si ya se llenó en otro dispositivo (PC ↔ Android)
   if (navigator.onLine) {
     try {
       const merged = await cloud.syncAll(state, computeStreak(state.workouts));
       state.workouts = merged.workouts;
       state.meals = merged.meals;
-      state.routine = merged.routine;
+      if (merged.routine) state.routine = merged.routine;
       state.cloud.lastSync = merged.lastSync;
+      restoreOnboardingFromRoutine();
       await dbSet(userStateKey(uid), state);
       await refreshCloudData();
       if (myAccess?.role === 'admin') await loadAdminData();
-      updateSyncBadge();
-      if (currentView !== 'workout') render();
     } catch (err) {
       console.warn('Initial sync:', err?.message || err);
     }
+  } else {
+    restoreOnboardingFromRoutine();
   }
+
+  // Si es la primera vez que abre la cuenta, mostrar "Hola, [nombre]" + cuestionario
+  if (!state.profile.onboardingCompleted && !state.profile.onboardingSkipped) {
+    openOnboarding(0);
+    return;
+  }
+
+  authGateEl.classList.add('hidden');
+  authGateEl.innerHTML = '';
+  document.body.classList.remove('auth-locked');
+  toggleAdminNav();
+  updateSyncBadge();
+  render();
 }
 
 async function verifyAccessAndBoot() {
