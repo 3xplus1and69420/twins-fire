@@ -1499,6 +1499,35 @@ body.auth-locked .voice-sheet-backdrop {
   flex-shrink: 0;
 }
 
+/* Overrides semánticos Light/Dark para El Plato y stepper (elimina fondos oscuros y azul heredados) */
+.plate-dropzone {
+  background: var(--bg-grouped) !important;
+  border: 1.5px dashed var(--border-strong) !important;
+}
+.plate-dropzone.over {
+  background: var(--bg-hover) !important;
+  border-color: var(--accent-primary) !important;
+}
+.drag-food {
+  background: var(--bg-grouped) !important;
+  border: 1px solid var(--border-hairline) !important;
+  color: var(--text-primary) !important;
+}
+.drag-food:hover,
+.drag-food:focus-visible {
+  background: var(--bg-hover) !important;
+  border-color: var(--border-strong) !important;
+}
+.ing-row {
+  background: var(--bg-grouped) !important;
+  border: 1px solid var(--border-hairline) !important;
+}
+.ex-step.active {
+  background: var(--bg-hover) !important;
+  border-color: var(--accent-primary) !important;
+  border-top: 2px solid var(--accent-primary) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tb-track > i { transition: none; }
 }
