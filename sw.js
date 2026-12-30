@@ -1,4 +1,4 @@
-const CACHE_NAME = 'twinfire-v40';
+const CACHE_NAME = 'twinfire-v41';
 const MEDIA_CACHE = 'twinsfire-media-v1';
 const MAX_MEDIA_ENTRIES = 80;
 
@@ -34,6 +34,8 @@ const SHELL = [
   './js/routine-engine.js',
   './js/routine-wizard.js',
   './js/tutorial-coach.js',
+  './js/media-observer.js',
+  './js/food-parser.js',
   './js/nutrition-engine.js',
   './js/charts.js',
   './js/body-map.js',

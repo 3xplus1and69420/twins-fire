@@ -75,6 +75,54 @@ export function renderPlateSVG(shares) {
   `;
 }
 
+function arcStroke(cx, cy, r, startAngle, endAngle) {
+  const delta = Math.max(0, Math.min(359.9, endAngle - startAngle));
+  if (delta <= 0.1) return '';
+  const start = polarToCartesian(cx, cy, r, startAngle);
+  const end = polarToCartesian(cx, cy, r, startAngle + delta);
+  const large = delta > 180 ? 1 : 0;
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+}
+
+// Plato proporcional de 3 tercios reales (Proteína, Carbohidratos, Vegetales) respecto a metas de la comida.
+// Si !progress.ready, muestra 3 arcos neutros vacíos (cero porcentajes inventados).
+export function renderThreeThirdsPlateSVG(progress) {
+  const ready = Boolean(progress?.ready);
+  const pct = ready ? (progress.pct || { protein: 0, carb: 0, veg: 0 }) : { protein: 0, carb: 0, veg: 0 };
+  const cx = 100; const cy = 100; const r = 74;
+  const span = 108; // 3 arcos de 108° + 3 separaciones de 12° = 360°
+  const thirds = [
+    { key: 'protein', label: 'Proteína', start: -54, color: 'var(--accent-primary)', val: Math.max(0, Math.min(100, Number(pct.protein) || 0)) },
+    { key: 'carb',    label: 'Carbos',   start: 66,  color: 'var(--state-warn)',     val: Math.max(0, Math.min(100, Number(pct.carb) || 0)) },
+    { key: 'veg',     label: 'Vegetales', start: 186, color: 'var(--state-pr)',      val: Math.max(0, Math.min(100, Number(pct.veg) || 0)) }
+  ];
+
+  const tracks = thirds.map((t) => {
+    const bgD = arcStroke(cx, cy, r, t.start, t.start + span);
+    const fgSpan = (t.val / 100) * span;
+    const fgD = fgSpan > 0.6 ? arcStroke(cx, cy, r, t.start, t.start + fgSpan) : '';
+    return `
+      <path d="${bgD}" fill="none" stroke="var(--bg-hover)" stroke-width="18" stroke-linecap="round"/>
+      <path d="${bgD}" fill="none" stroke="var(--border-strong)" stroke-width="1" stroke-opacity="0.45" stroke-linecap="round"/>
+      ${fgD ? `<path d="${fgD}" fill="none" stroke="${t.color}" stroke-width="18" stroke-linecap="round"><title>${t.label}: ${t.val}%</title></path>` : ''}
+    `;
+  }).join('');
+
+  const avg = Math.round((pct.protein + pct.carb + pct.veg) / 3);
+  const centerTop = ready ? `${avg}%` : '⅓ · ⅓ · ⅓';
+  const centerSub = ready ? 'DEL PLATO' : 'SIN META';
+
+  return `
+    <svg class="plate-svg" viewBox="0 0 200 200" aria-label="${ready ? `Plato al ${avg}% de la meta` : 'Completa tu perfil para calcular metas'}">
+      <circle cx="100" cy="100" r="93" fill="var(--bg-grouped)" stroke="var(--border-hairline)" stroke-width="1"/>
+      ${tracks}
+      <circle cx="100" cy="100" r="52" fill="var(--bg-card)" stroke="var(--border-hairline)" stroke-width="1"/>
+      <text x="100" y="96" text-anchor="middle" fill="var(--text-primary)" font-size="${ready ? '22' : '11'}" font-weight="600" font-family="var(--font-sans)" style="font-variant-numeric:tabular-nums">${centerTop}</text>
+      <text x="100" y="113" text-anchor="middle" fill="var(--text-secondary)" font-size="9" letter-spacing="0.9" font-family="var(--font-sans)">${centerSub}</text>
+    </svg>
+  `;
+}
+
 export function renderDynamicPlateSVG(items) {
   const totalPct = (items || []).reduce((a, x) => a + (Number(x.pct) || 0), 0);
   const clamped = Math.min(100, totalPct);

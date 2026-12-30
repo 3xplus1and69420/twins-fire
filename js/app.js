@@ -17,7 +17,8 @@ import { migrateState, normalizeSet, calcSetVolume, calcSideAsymmetry, workoutsT
 import { startTimer, adjustTimer, togglePauseTimer, cancelTimer, restoreTimer, bindTimerLifecycle, setTimerPrefs, vibrate, playCue, isTimerActive } from './timer.js';
 import { playSound, setFeedbackPrefs } from './feedback.js';
 import { enqueueSync, flushSyncQueue, getPendingSyncCount } from './sync-queue.js';
-import { getCooperCue, detectBobRisk, renderMascotPill } from './mascots.js';
+import { getCooperCue, getHarryNote, detectBobRisk, renderMascotPill, MASCOT_SVGS } from './mascots.js';
+import { observeAutoGifs, releaseAllActiveGifs } from './media-observer.js';
 import { renderEquipmentDiagramSVG } from './diagrams.js';
 import { identifyMachineWithGemini } from './machine-lens.js';
 import { renderAuthGate, renderAccessStatusGate, renderAdminView } from './auth-admin.js';
@@ -55,7 +56,7 @@ let pendingDraft = null;
 let pendingDraftMeta = { exIdx: 0, setIdx: 0, savedAt: 0 };
 const scrollByView = {};
 let lastUndo = null;
-let dragPlateState = { mealType: 'Almuerzo', cookId: 'grilled', oilMl: 5, sauceG: 0, sauceType: 'none', query: '', items: [], offResults: [], offLoading: false, usdaDemo: false };
+let dragPlateState = { mealType: 'Almuerzo', cookId: 'grilled', oilMl: 5, sauceG: 0, sauceType: 'none', query: '', items: [], offResults: [], offLoading: false, usdaDemo: false, searchSource: null, searchError: null };
 let workoutDraft = null; // sesión activa en pantalla Entrenar
 let plateDraft = { mealType: 'Almuerzo', cookingId: 'grilled', oilMult: 1, items: [] };
 let foodSearch = '';
@@ -248,6 +249,7 @@ function updateSyncBadge() {
 }
 
 function setView(view) {
+  releaseAllActiveGifs();
   if (isDesktopMode() && view === 'workout') {
     view = 'routine';
     toast('El registro de series está en tu móvil.');
@@ -815,7 +817,6 @@ function renderWorkout() {
         </div>
       </div>
       <div class="row" style="gap:6px">
-        <button class="btn btn-sm btn-ghost" id="toggleTechBtn">${showTechGif ? 'Ocultar técnica' : 'Ver técnica'}</button>
         <button class="btn btn-sm btn-ghost" id="muscleMapBtn">Por músculo</button>
         <button class="btn btn-sm btn-ghost" id="lensCamBtn">📷 Máquina</button>
         <button class="btn btn-sm btn-ghost" id="toggleVarBtn">${showVariantMenu ? 'Ocultar variantes' : 'Variantes'}</button>
@@ -824,23 +825,47 @@ function renderWorkout() {
       </div>
     </div>
 
-    ${showTechGif ? `
-      <section class="card card-tight" style="margin-bottom:14px">
-        <div class="tech-gif-box">
-          <img src="${techGif || techThumb}" alt="${esc(ex.n)}" loading="eager" decoding="async" onerror="this.src='${techThumb}'">
-        </div>
-        ${renderMascotPill('cooper', 'Ejecución y postura', getCooperCue(ex, { isUnilateral: isUni, asymmetryPct: asym.pct }), esc, { open: true })}
-      </section>
-    ` : ''}
-
     ${asym.pct > 15 ? renderMascotPill('cooper', `Asimetría ${asym.pct}% (${asym.weaker === 'L' ? 'izq.' : 'der.'} menor)`, getCooperCue(ex, { isUnilateral: true, asymmetryPct: asym.pct }), esc, { open: true }) : ''}
-    ${bobRisk ? renderMascotPill('bob', bobRisk.title, bobRisk.message, esc, { open: true }) : ''}
 
-    <!-- Barra visible de los 3 personajes (acceso directo a biomecánica, ciencia y riesgos) -->
-    <div class="row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap">
-      <button type="button" class="btn btn-sm btn-ghost" id="wkAskCooper">Cooper · Técnica</button>
-      <button type="button" class="btn btn-sm btn-ghost" id="wkAskHarry">Harry · Ciencia</button>
-      <button type="button" class="btn btn-sm btn-ghost" id="wkAskBob">Bob · Riesgos</button>
+    <!-- Ayuda estructurada: Cooper (técnica + GIF inline), Harry (fundamentos), Bob (riesgos discreto) -->
+    <div class="wk-help-stack">
+      <details class="wk-help-item" id="wkHowToDetails" ${showTechGif ? 'open' : ''}>
+        <summary>
+          <span class="mascot-avatar">${MASCOT_SVGS.cooper}</span>
+          <span class="wk-help-title">¿Cómo hacer el ejercicio?</span>
+          <span class="small muted">Técnica</span>
+        </summary>
+        <div class="wk-help-body">
+          ${(techGif || techThumb) ? `
+            <div class="auto-gif-slot" aria-label="Ejecución correcta de ${esc(ex.n)}">
+              <img src="${techThumb}" data-thumb="${techThumb}" data-gif="${techGif || techThumb}" data-playing="0" alt="${esc(ex.n)}" loading="lazy" decoding="async" onerror="this.style.opacity='0.2'">
+            </div>
+          ` : ''}
+          <p class="small" style="margin:6px 0 0;color:var(--text-secondary);line-height:1.45">${esc(getCooperCue(ex, { isUnilateral: isUni, asymmetryPct: asym.pct }))}</p>
+        </div>
+      </details>
+
+      <details class="wk-help-item" id="wkScienceDetails">
+        <summary>
+          <span class="mascot-avatar">${MASCOT_SVGS.harry}</span>
+          <span class="wk-help-title">Fundamentos del ejercicio</span>
+          <span class="small muted">Respaldo científico</span>
+        </summary>
+        <div class="wk-help-body">
+          <p class="small" style="margin:0;color:var(--text-secondary);line-height:1.45">${esc(getHarryNote(ex, state.profile))}</p>
+          <button type="button" class="btn btn-sm btn-ghost" id="wkAskHarry" style="margin-top:8px;min-height:36px">Ver fuentes y dudas</button>
+        </div>
+      </details>
+
+      <details class="wk-bob-note ${bobRisk ? 'alert' : ''}" id="wkBobDetails" ${bobRisk ? 'open' : ''}>
+        <summary>
+          <span class="wk-bob-dot" aria-hidden="true"></span>
+          <span><strong>Riesgos</strong>${bobRisk ? ` · ${esc(bobRisk.title)}` : ''}</span>
+        </summary>
+        <div class="wk-bob-body">
+          <p class="small" style="margin:0;line-height:1.45">${esc(bobRisk ? bobRisk.message : 'Mantén rango sin dolor articular, respira continuo y evita subidas bruscas de carga.')}</p>
+        </div>
+      </details>
     </div>
 
     <!-- Minimal horizontal exercise stepper -->
@@ -1123,12 +1148,12 @@ function renderWorkout() {
     set.note = e.target.value; persistDraft();
   });
 
-  document.getElementById('toggleTechBtn')?.addEventListener('click', () => {
-    showTechGif = !showTechGif; renderWorkout();
+  document.getElementById('wkHowToDetails')?.addEventListener('toggle', (e) => {
+    showTechGif = Boolean(e.target.open);
+    if (showTechGif) observeAutoGifs(mainEl);
+    else releaseAllActiveGifs();
   });
-  document.getElementById('wkAskCooper')?.addEventListener('click', () => { doubtsChar = 'cooper'; doubtsExId = ex.id; setView('doubts'); });
   document.getElementById('wkAskHarry')?.addEventListener('click', () => { doubtsChar = 'harry'; doubtsExId = ex.id; setView('doubts'); });
-  document.getElementById('wkAskBob')?.addEventListener('click', () => { doubtsChar = 'bob'; doubtsExId = ex.id; setView('doubts'); });
   document.getElementById('toggleVarBtn')?.addEventListener('click', () => {
     showVariantMenu = !showVariantMenu; renderWorkout();
   });
@@ -1310,6 +1335,9 @@ function renderWorkout() {
     toast(`Sesión guardada: ${setsCompleted} sets · ${Math.round(totalVolume)} ${unit}.`);
     setView('home');
   });
+
+  if (showTechGif) observeAutoGifs(mainEl);
+  else releaseAllActiveGifs();
 }
 
 async function openExercisePickerFn(draft, initialMuscle = 'all') {
@@ -2423,6 +2451,7 @@ async function confirmLogout() {
 }
 
 async function handleLogout() {
+  releaseAllActiveGifs();
   const prevUid = cloudSession?.user?.id;
   if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
   try { voiceOrb?.close(); } catch {}

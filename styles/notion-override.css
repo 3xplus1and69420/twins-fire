@@ -1305,3 +1305,200 @@ body.auth-locked .voice-sheet-backdrop {
   .rw-spinner { animation: none; }
   .tut-spotlight { transition: none; }
 }
+
+/* ==================== TwinFire v5: Auto-GIF RAM-safe, Entrenar help UX, El Plato v5 ==================== */
+.auto-gif-slot {
+  margin-top: 8px;
+  max-width: 260px;
+  aspect-ratio: 4 / 3;
+  max-height: 200px;
+  padding: 6px;
+  border-radius: var(--radius-block);
+  border: 1px solid var(--border-hairline);
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.auto-gif-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: 6px;
+}
+
+.wk-help-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.wk-help-item {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-block);
+  background: var(--bg-card);
+  overflow: hidden;
+}
+.wk-help-item summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  min-height: 48px;
+  cursor: pointer;
+}
+.wk-help-item summary::-webkit-details-marker { display: none; }
+.wk-help-item[open] summary { border-bottom: 1px solid var(--border-hairline); }
+.wk-help-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.wk-help-body {
+  padding: 10px 12px 12px;
+  background: var(--bg-grouped);
+}
+.wk-help-body .auto-gif-slot {
+  margin: 0 auto 8px;
+  max-width: 280px;
+}
+
+.wk-bob-note {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+}
+.wk-bob-note.alert {
+  border-color: var(--state-alert);
+  background: var(--state-alert-bg);
+  color: var(--text-primary);
+}
+.wk-bob-note summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  min-height: 40px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.wk-bob-note summary::-webkit-details-marker { display: none; }
+.wk-bob-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-disabled);
+  flex-shrink: 0;
+}
+.wk-bob-note.alert .wk-bob-dot { background: var(--state-alert); }
+.wk-bob-body {
+  padding: 0 12px 10px 27px;
+  color: var(--text-secondary);
+}
+.wk-bob-note.alert .wk-bob-body { color: var(--text-primary); }
+
+/* El Plato v5: badge fuente, barras 3 tercios, stepper −/+ y unidades */
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-grouped);
+  color: var(--text-secondary);
+}
+.source-badge.ok {
+  border-color: var(--state-pr);
+  color: var(--text-primary);
+}
+.source-badge.warn {
+  border-color: var(--state-warn);
+  background: var(--state-warn-bg);
+  color: var(--text-primary);
+}
+
+.thirds-bars {
+  width: 100%;
+  max-width: 420px;
+  margin: 12px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+.tb-item { display: flex; flex-direction: column; gap: 4px; }
+.tb-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+.tb-track > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms var(--ease-spring);
+}
+
+.food-qty-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.food-step-btn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.food-step-btn:active { transform: scale(0.95); }
+.food-qty-input {
+  width: 72px;
+  min-height: 44px;
+  text-align: center;
+  font-weight: 600;
+  font-size: 15px;
+  padding: 0 6px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+.food-unit-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1;
+  min-width: 140px;
+}
+.food-unit-chips::-webkit-scrollbar { display: none; }
+.food-unit-chips .chip {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-track > i { transition: none; }
+}

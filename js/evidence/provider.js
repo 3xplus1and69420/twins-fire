@@ -68,23 +68,129 @@ export async function queryEuropePMC(query, max = 3) {
   }
 }
 
+const USDA_CACHE_KEY = 'tf_usda_cache_v1';
+const USDA_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const USDA_MAX_CACHED_QUERIES = 80;
+const USDA_MAX_CACHED_DETAILS = 80;
+let usdaSearchCtrl = null;
+
+function readUsdaCache() {
+  try {
+    const raw = localStorage.getItem(USDA_CACHE_KEY);
+    if (!raw) return { queries: {}, details: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      queries: parsed?.queries && typeof parsed.queries === 'object' ? parsed.queries : {},
+      details: parsed?.details && typeof parsed.details === 'object' ? parsed.details : {}
+    };
+  } catch {
+    return { queries: {}, details: {} };
+  }
+}
+
+function writeUsdaCache(cache) {
+  try {
+    const qEntries = Object.entries(cache.queries || {}).sort((a, b) => (b[1]?.ts || 0) - (a[1]?.ts || 0)).slice(0, USDA_MAX_CACHED_QUERIES);
+    const dEntries = Object.entries(cache.details || {}).sort((a, b) => (b[1]?.ts || 0) - (a[1]?.ts || 0)).slice(0, USDA_MAX_CACHED_DETAILS);
+    localStorage.setItem(USDA_CACHE_KEY, JSON.stringify({
+      queries: Object.fromEntries(qEntries),
+      details: Object.fromEntries(dEntries)
+    }));
+  } catch {}
+}
+
 export async function searchUSDAFoods(query, max = 8) {
   const q = String(query || '').trim();
-  if (q.length < 2) return { foods: [], usingDemoKey: false, error: null };
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return { foods: [], usingDemoKey: false, error: 'offline' };
+  if (q.length < 2) return { foods: [], usingDemoKey: false, cached: false, offline: false, error: null };
+  const normKey = `${q.toLowerCase().replace(/\s+/g, ' ')}::${max}`;
+  const cache = readUsdaCache();
+  const hit = cache.queries[normKey];
+  const isFresh = hit && Array.isArray(hit.foods) && (Date.now() - (hit.ts || 0)) < USDA_CACHE_TTL_MS;
+  const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+
+  if (isFresh) {
+    return { foods: hit.foods, usingDemoKey: Boolean(hit.usingDemoKey), cached: true, offline, error: null };
+  }
+  if (offline) {
+    if (hit && Array.isArray(hit.foods) && hit.foods.length) {
+      return { foods: hit.foods, usingDemoKey: Boolean(hit.usingDemoKey), cached: true, offline: true, error: null };
+    }
+    return { foods: [], usingDemoKey: false, cached: false, offline: true, error: 'offline' };
+  }
+
+  if (usdaSearchCtrl) {
+    try { usdaSearchCtrl.abort(); } catch {}
   }
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 5500);
+  usdaSearchCtrl = ctrl;
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, 6500);
   try {
     const res = await fetch(`/api/nutrition-fdc?q=${encodeURIComponent(q)}&max=${max}`, { signal: ctrl.signal });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      return { foods: [], usingDemoKey: Boolean(data?.usingDemoKey), error: data?.error || `HTTP_${res.status}` };
+      if (hit && Array.isArray(hit.foods) && hit.foods.length) {
+        return {
+          foods: hit.foods,
+          usingDemoKey: Boolean(hit.usingDemoKey),
+          cached: true,
+          offline: false,
+          error: res.status === 429 ? 'rate_limited' : (data?.error || `HTTP_${res.status}`)
+        };
+      }
+      return {
+        foods: [],
+        usingDemoKey: Boolean(data?.usingDemoKey),
+        cached: false,
+        offline: false,
+        error: res.status === 429 ? 'rate_limited' : (data?.error || `HTTP_${res.status}`),
+        status: res.status
+      };
     }
-    return { foods: Array.isArray(data?.foods) ? data.foods : [], usingDemoKey: Boolean(data?.usingDemoKey), error: null };
+    const foods = Array.isArray(data?.foods) ? data.foods : [];
+    const usingDemoKey = Boolean(data?.usingDemoKey);
+    if (foods.length) {
+      cache.queries[normKey] = { foods, usingDemoKey, ts: Date.now() };
+      writeUsdaCache(cache);
+    }
+    return { foods, usingDemoKey, cached: false, offline: false, error: null };
+  } catch (err) {
+    if (err?.name === 'AbortError' && !timedOut && usdaSearchCtrl !== ctrl) {
+      return { foods: [], usingDemoKey: false, cached: false, offline: false, aborted: true, error: 'aborted' };
+    }
+    if (hit && Array.isArray(hit.foods) && hit.foods.length) {
+      return { foods: hit.foods, usingDemoKey: Boolean(hit.usingDemoKey), cached: true, offline: false, error: 'timeout' };
+    }
+    return { foods: [], usingDemoKey: false, cached: false, offline: false, error: 'timeout' };
+  } finally {
+    clearTimeout(timer);
+    if (usdaSearchCtrl === ctrl) usdaSearchCtrl = null;
+  }
+}
+
+export async function getUSDAFoodDetail(fdcId) {
+  const cleanId = String(fdcId || '').replace(/[^0-9]/g, '');
+  if (!cleanId) return null;
+  const cache = readUsdaCache();
+  const hit = cache.details[cleanId];
+  if (hit?.food && (Date.now() - (hit.ts || 0)) < USDA_CACHE_TTL_MS) {
+    return hit.food;
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return hit?.food || null;
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const res = await fetch(`/api/nutrition-fdc?fdcId=${encodeURIComponent(cleanId)}`, { signal: ctrl.signal });
+    if (!res.ok) return hit?.food || null;
+    const data = await res.json().catch(() => ({}));
+    if (!data?.food) return hit?.food || null;
+    cache.details[cleanId] = { food: data.food, ts: Date.now() };
+    writeUsdaCache(cache);
+    return data.food;
   } catch {
-    return { foods: [], usingDemoKey: false, error: 'timeout' };
+    return hit?.food || null;
   } finally {
     clearTimeout(timer);
   }
