@@ -1,36 +1,31 @@
-// Sistema de 3 mascotas minimalistas (estilo Duolingo monocromático iOS + Notion)
+// Sistema de 3 mascotas ilustradas (arte oficial de Cooper, Harry Truman y Bob)
 // Cooper (biomecánica/técnica), Harry Truman (medicina del ejercicio), Bob (solo ante riesgo real).
 
-const SVG_BASE = 'viewBox="0 0 64 64" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+export const MASCOT_ASSETS = {
+  cooper: {
+    avatar: './assets/mascots/cooper-avatar.png',
+    full:   './assets/mascots/cooper-full.png',
+    coffee: './assets/mascots/cooper-coffee.png',
+    run:    './assets/mascots/cooper-run.png'
+  },
+  harry: {
+    avatar: './assets/mascots/harry-avatar.png',
+    full:   './assets/mascots/harry-full.png',
+    run:    './assets/mascots/harry-run.png'
+  },
+  bob: {
+    avatar:   './assets/mascots/bob-avatar.png',
+    full:     './assets/mascots/bob-warn.png',
+    warn:     './assets/mascots/bob-warn.png',
+    deadlift: './assets/mascots/bob-deadlift.png',
+    run:      './assets/mascots/bob-run.png'
+  }
+};
 
 export const MASCOT_SVGS = {
-  cooper: `<svg ${SVG_BASE}>
-    <circle cx="32" cy="32" r="24" fill="currentColor" fill-opacity="0.06"/>
-    <path d="M21 24c1-8 21-9 22 0"/>
-    <path d="M22 21c3-4 15-4 19 0" fill="currentColor" fill-opacity="0.18"/>
-    <circle cx="26" cy="31" r="1.8" fill="currentColor" stroke="none"/>
-    <circle cx="38" cy="31" r="1.8" fill="currentColor" stroke="none"/>
-    <path d="M27 38c3 2.5 7 2.5 10 0"/>
-    <path d="M22 49l10-6 10 6"/>
-    <path d="M32 43v7"/>
-  </svg>`,
-  harry: `<svg ${SVG_BASE}>
-    <circle cx="32" cy="32" r="24" fill="currentColor" fill-opacity="0.06"/>
-    <path d="M18 23h28"/>
-    <path d="M22 23c1-8 19-8 20 0" fill="currentColor" fill-opacity="0.14"/>
-    <circle cx="26" cy="32" r="1.8" fill="currentColor" stroke="none"/>
-    <circle cx="38" cy="32" r="1.8" fill="currentColor" stroke="none"/>
-    <path d="M26 39h12"/>
-    <path d="M30 15h4M32 13v4" stroke="var(--state-warn)" stroke-width="2.2"/>
-  </svg>`,
-  bob: `<svg ${SVG_BASE} style="color:var(--state-alert)">
-    <circle cx="32" cy="32" r="24" fill="currentColor" fill-opacity="0.10"/>
-    <path d="M20 26l6-3M44 26l-6-3"/>
-    <circle cx="26" cy="32" r="2" fill="currentColor" stroke="none"/>
-    <circle cx="38" cy="32" r="2" fill="currentColor" stroke="none"/>
-    <path d="M25 42c2-3 12-3 14 0"/>
-    <path d="M47 18l3-5M51 23h5" stroke-width="2"/>
-  </svg>`
+  cooper: `<img class="mascot-img" src="${MASCOT_ASSETS.cooper.avatar}" alt="Cooper" decoding="async">`,
+  harry:  `<img class="mascot-img" src="${MASCOT_ASSETS.harry.avatar}" alt="Harry Truman" decoding="async">`,
+  bob:    `<img class="mascot-img" src="${MASCOT_ASSETS.bob.avatar}" alt="Bob" decoding="async">`
 };
 
 export const MASCOT_META = {
@@ -154,48 +149,13 @@ export function renderMascotPill(who, title, text, escFn, { open = false, action
   `;
 }
 
-// SVG inline de la pantalla de carga: Bob huyendo de Cooper y Harry Truman
 export function renderSplashSceneSVG() {
   return `
-    <svg class="tf-splash-stage" viewBox="0 0 260 72" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <line class="tf-track-scroll" x1="8" y1="60" x2="252" y2="60" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5" stroke-dasharray="10 14" stroke-linecap="round"/>
-
-      <!-- Polvo detrás de corredores -->
-      <circle class="tf-dust" cx="30" cy="54" r="2.2" fill="currentColor" fill-opacity="0.28"/>
-      <circle class="tf-dust" cx="88" cy="55" r="2" fill="currentColor" fill-opacity="0.25" style="animation-delay:0.2s"/>
-      <circle class="tf-dust" cx="178" cy="54" r="2.6" fill="currentColor" fill-opacity="0.3" style="animation-delay:0.1s"/>
-
-      <!-- Harry Truman (atrás) -->
-      <g class="tf-runner-harry" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="54" cy="24" r="8.5" fill="var(--bg-grouped)"/>
-        <path d="M44 21h20"/>
-        <path d="M47 21c1-6 13-6 14 0" fill="currentColor" fill-opacity="0.16"/>
-        <circle cx="57" cy="24" r="1.2" fill="currentColor" stroke="none"/>
-        <path d="M53 33l-3 14"/>
-        <path d="M52 38l10-2"/>
-        <path d="M50 47l-8 10M50 47l10 8"/>
-      </g>
-
-      <!-- Cooper (centro) -->
-      <g class="tf-runner-cooper" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="112" cy="22" r="9" fill="var(--bg-grouped)"/>
-        <path d="M104 18c2-5 14-5 16 0" fill="currentColor" fill-opacity="0.2"/>
-        <circle cx="116" cy="22" r="1.2" fill="currentColor" stroke="none"/>
-        <path d="M111 31l-2 15"/>
-        <path d="M110 36l12-3M110 36l-7 5"/>
-        <path d="M109 46l-9 11M109 46l11 9"/>
-      </g>
-
-      <!-- Bob (adelante, nervioso) -->
-      <g class="tf-runner-bob" stroke="var(--state-alert)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="204" cy="23" r="9" fill="var(--bg-grouped)"/>
-        <path d="M196 19l5-2M211 19l-5-2"/>
-        <circle cx="200" cy="23" r="1.3" fill="var(--state-alert)" stroke="none"/>
-        <path d="M203 32l2 14"/>
-        <path d="M204 37l-10-4M204 37l9-5"/>
-        <path d="M205 46l-10 11M205 46l9 9"/>
-        <path d="M220 14l4-4M224 20h5" stroke-width="1.8"/>
-      </g>
-    </svg>
+    <div class="tf-splash-chase" aria-hidden="true">
+      <img class="tf-chase-sprite tf-runner-harry" src="${MASCOT_ASSETS.harry.run}" alt="">
+      <img class="tf-chase-sprite tf-runner-cooper" src="${MASCOT_ASSETS.cooper.run}" alt="">
+      <img class="tf-chase-sprite tf-runner-bob" src="${MASCOT_ASSETS.bob.run}" alt="">
+      <div class="tf-chase-track"></div>
+    </div>
   `;
 }

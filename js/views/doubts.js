@@ -1,7 +1,7 @@
 // Vista dedicada "Dudas & Biomecánica" con los 3 personajes visibles:
 // Cooper (biomecánica/GIFs), Harry Truman (medicina del ejercicio + PubMed en vivo) y Bob (prevención y señales de alarma).
 import { CURATED_EXERCISES, MUSCLE_LABELS, EQUIPMENT_LABELS, exerciseGifUrl, exerciseImageUrl, exerciseSupportsUnilateral } from '../../data/exercises-es.js';
-import { MASCOT_SVGS, getCooperCue, getHarryNote, detectBobRisk } from '../mascots.js';
+import { MASCOT_SVGS, MASCOT_ASSETS, getCooperCue, getHarryNote, detectBobRisk } from '../mascots.js';
 import { EvidenceProvider } from '../evidence/provider.js';
 
 const CHAR_CARDS = [
@@ -72,9 +72,9 @@ export function renderDoubtsView(ctx) {
 
     ${activeChar === 'cooper' ? `
       <section class="card stack" style="gap:12px">
-        <div class="row-between" style="flex-wrap:wrap;gap:8px">
-          <div class="row" style="gap:10px;flex-wrap:nowrap">
-            <span class="mascot-avatar">${MASCOT_SVGS.cooper}</span>
+        <div class="row-between" style="flex-wrap:wrap;gap:10px">
+          <div class="row" style="gap:12px;flex-wrap:nowrap;align-items:center">
+            <img class="char-hero-img" src="${MASCOT_ASSETS.cooper.coffee}" alt="Cooper">
             <div>
               <strong>Cooper · Desglose biomecánico</strong>
               <div class="small muted">Elige cualquier ejercicio para ver su ejecución en bucle, ángulos y modo L/R.</div>
@@ -114,8 +114,8 @@ export function renderDoubtsView(ctx) {
 
     ${activeChar === 'harry' ? `
       <section class="card stack" style="gap:12px">
-        <div class="row" style="gap:10px;flex-wrap:nowrap">
-          <span class="mascot-avatar">${MASCOT_SVGS.harry}</span>
+        <div class="row" style="gap:12px;flex-wrap:nowrap;align-items:center">
+          <img class="char-hero-img" src="${MASCOT_ASSETS.harry.full}" alt="Harry Truman">
           <div>
             <strong>Harry Truman · Fisiología y medicina del ejercicio</strong>
             <div class="small muted">Basado en SciELO, BVS/LILACS, PubMed (en vivo), Google Académico, OPS/OMS y ACSM/AHA.</div>
@@ -149,20 +149,26 @@ export function renderDoubtsView(ctx) {
 
     ${activeChar === 'bob' ? `
       <section class="card stack" style="gap:12px;border-color:var(--state-alert)">
-        <div class="row" style="gap:10px;flex-wrap:nowrap">
-          <span class="mascot-avatar">${MASCOT_SVGS.bob}</span>
+        <div class="row" style="gap:12px;flex-wrap:nowrap;align-items:center">
+          <img class="char-hero-img" src="${MASCOT_ASSETS.bob.warn}" alt="Bob alerta">
           <div>
             <strong>Bob · Alertas de riesgo y señales de alarma</strong>
             <div class="small muted">Bob solo interviene cuando detecta una posible sobrecarga, lesión o conflicto con tus antecedentes.</div>
           </div>
         </div>
-        <div class="card card-tight" style="background:var(--state-alert-bg);border-color:var(--state-alert)">
-          <strong style="font-size:13.5px">Banderas rojas — detén la serie si sientes:</strong>
-          <div class="small" style="margin-top:6px;line-height:1.55">
-            • Dolor torácico, palpitaciones sostenidas, falta de aire desproporcionada o mareo.<br>
-            • Dolor articular agudo/punzante con hinchazón o pérdida súbita de fuerza.<br>
-            • Hormigueo o entumecimiento irradiado desde la espalda hacia brazos o piernas.<br>
-            • Síntomas de hipoglucemia (temblor, sudoración fría, confusión).
+        <div class="grid-2" style="align-items:center;gap:12px">
+          <div class="card card-tight" style="background:var(--state-alert-bg);border-color:var(--state-alert)">
+            <strong style="font-size:13.5px">Banderas rojas — detén la serie si sientes:</strong>
+            <div class="small" style="margin-top:6px;line-height:1.55">
+              • Dolor torácico, palpitaciones sostenidas, falta de aire desproporcionada o mareo.<br>
+              • Dolor articular agudo/punzante con hinchazón o pérdida súbita de fuerza.<br>
+              • Hormigueo o entumecimiento irradiado desde la espalda hacia brazos o piernas.<br>
+              • Síntomas de hipoglucemia (temblor, sudoración fría, confusión).
+            </div>
+          </div>
+          <div class="card card-tight" style="background:var(--bg-grouped);text-align:center">
+            <img src="${MASCOT_ASSETS.bob.deadlift}" alt="Ejemplo de postura incorrecta con espalda redondeada" style="max-height:140px;margin:0 auto;object-fit:contain">
+            <div class="small muted" style="margin-top:6px">Ejemplo de lo que evitamos: espalda redondeada y carga excesiva.</div>
           </div>
         </div>
         <div>

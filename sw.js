@@ -1,4 +1,4 @@
-const CACHE_NAME = 'twinsfire-v33';
+const CACHE_NAME = 'twinsfire-v34';
 const MEDIA_CACHE = 'twinsfire-media-v1';
 const MAX_MEDIA_ENTRIES = 80;
 
@@ -14,6 +14,17 @@ const SHELL = [
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/apple-touch-icon.png',
+  './assets/mascots/cooper-avatar.png',
+  './assets/mascots/cooper-full.png',
+  './assets/mascots/cooper-coffee.png',
+  './assets/mascots/cooper-run.png',
+  './assets/mascots/harry-avatar.png',
+  './assets/mascots/harry-full.png',
+  './assets/mascots/harry-run.png',
+  './assets/mascots/bob-avatar.png',
+  './assets/mascots/bob-warn.png',
+  './assets/mascots/bob-deadlift.png',
+  './assets/mascots/bob-run.png',
   './data/foods.js',
   './data/exercises-es.js',
   './data/exercise-media.json',

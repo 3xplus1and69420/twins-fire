@@ -1,5 +1,5 @@
 /* Pantalla de carga animada: Cooper y Harry Truman persiguiendo a Bob
-   100% SVG + CSS GPU (transform/opacity), <8 KB, offline, 60 fps, prefers-reduced-motion */
+   Sprites PNG transparentes + CSS GPU (transform/opacity), 100% offline, 60 fps, prefers-reduced-motion */
 .tf-splash {
   position: fixed;
   inset: 0;
@@ -8,7 +8,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 16px;
   padding: 24px;
   background: var(--bg-grouped);
   color: var(--text-primary);
@@ -19,10 +19,37 @@
   transform: scale(1.03);
   pointer-events: none;
 }
-.tf-splash-stage {
-  width: min(280px, 82vw);
-  height: 76px;
+.tf-splash-chase {
+  position: relative;
+  width: min(300px, 86vw);
+  height: 112px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 6px 10px;
 }
+.tf-chase-sprite {
+  height: 92px;
+  width: auto;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.14));
+}
+.tf-chase-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--border-strong) 0 12px, transparent 12px 24px);
+  animation: tfTrackSlide 0.55s linear infinite;
+}
+.tf-runner-harry  { animation: tfChaserHop 0.42s ease-in-out 0.12s infinite alternate; }
+.tf-runner-cooper { animation: tfChaserHop 0.42s ease-in-out infinite alternate; }
+.tf-runner-bob    { animation: tfBobSprint 0.36s ease-in-out infinite alternate; height: 96px; }
+
 .tf-splash-wordmark {
   font-family: var(--font-display);
   font-size: 16px;
@@ -31,7 +58,7 @@
   color: var(--text-primary);
 }
 .tf-splash-progress {
-  width: min(200px, 60vw);
+  width: min(210px, 64vw);
   height: 2px;
   border-radius: 999px;
   background: var(--border-strong);
@@ -53,27 +80,17 @@
   min-height: 18px;
 }
 
-.tf-runner-bob { animation: tfBobRun 0.44s ease-in-out infinite alternate; transform-origin: 204px 44px; }
-.tf-runner-cooper { animation: tfChaserRun 0.40s ease-in-out infinite alternate; transform-origin: 112px 44px; }
-.tf-runner-harry { animation: tfChaserRun 0.40s ease-in-out 0.14s infinite alternate; transform-origin: 54px 44px; }
-.tf-dust { animation: tfDust 0.65s linear infinite; }
-.tf-track-scroll { animation: tfTrack 0.75s linear infinite; }
-
-@keyframes tfBobRun {
-  from { transform: translate(0, 0) rotate(4deg); }
-  to   { transform: translate(4px, -4px) rotate(7deg); }
+@keyframes tfBobSprint {
+  from { transform: translate(0, 0) rotate(3deg); }
+  to   { transform: translate(6px, -8px) rotate(6deg); }
 }
-@keyframes tfChaserRun {
-  from { transform: translate(0, 0) rotate(2deg); }
-  to   { transform: translate(2px, -3.5px) rotate(-1deg); }
+@keyframes tfChaserHop {
+  from { transform: translate(0, 0) rotate(1deg); }
+  to   { transform: translate(3px, -7px) rotate(-2deg); }
 }
-@keyframes tfDust {
-  0%   { opacity: 0.65; transform: translateX(0) scale(1); }
-  100% { opacity: 0; transform: translateX(-18px) scale(0.4); }
-}
-@keyframes tfTrack {
-  from { stroke-dashoffset: 0; }
-  to   { stroke-dashoffset: -24; }
+@keyframes tfTrackSlide {
+  from { background-position-x: 0; }
+  to   { background-position-x: -24px; }
 }
 @keyframes tfBarSlide {
   0%   { transform: translateX(-100%); }
@@ -84,12 +101,9 @@
   .tf-runner-bob,
   .tf-runner-cooper,
   .tf-runner-harry,
-  .tf-dust,
-  .tf-track-scroll,
+  .tf-chase-track,
   .tf-splash-progress > i {
     animation: none !important;
   }
-  .tf-splash-progress > i {
-    width: 65%;
-  }
+  .tf-splash-progress > i { width: 65%; }
 }
