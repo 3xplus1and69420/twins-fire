@@ -1071,7 +1071,7 @@ function renderWorkout() {
     renderWorkout();
   }));
 
-  mainEl.querySelectorAll('[data-pick-var]').forEach((b) => b.addEventListener('click', () => {
+  mainEl.querySelectorAll('[data-pick-var]').forEach((b) => b.addEventListener('click', async () => {
     const chosen = CURATED_EXERCISES.find((x) => x.id === b.dataset.pickVar);
     if (!chosen || chosen.id === ex.id) return;
     const prevLast = getLastExercisePerformance(chosen.id, state.workouts);
@@ -2413,22 +2413,27 @@ async function init() {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
-  if (cloud.isConfigured(state.cloud)) {
-    codeAuthEnabled = await cloud.checkCodeAuthEnabled();
-    document.body.classList.add('auth-locked');
-    await verifyAccessAndBoot();
-    hideSplash();
-    clearInterval(sTimer);
-  } else {
-    const saved = await dbGet('state', null);
-    state = migrateState(saved, defaultState);
-    if (state.routine === undefined) state.routine = null;
-    const rawDraft = (await dbGet('activeSessionDraft', null)) || readDraftMirror(null);
-    const snap = extractRestoredDraft(rawDraft);
-    pendingDraft = snap ? snap.draft : null;
-    pendingDraftMeta = snap ? { exIdx: snap.exIdx || 0, setIdx: snap.setIdx || 0, savedAt: snap.savedAt || 0 } : { exIdx: 0, setIdx: 0, savedAt: 0 };
-    await restoreTimer();
-    render();
+  try {
+    if (cloud.isConfigured(state.cloud)) {
+      codeAuthEnabled = await cloud.checkCodeAuthEnabled();
+      document.body.classList.add('auth-locked');
+      await verifyAccessAndBoot();
+    } else {
+      const saved = await dbGet('state', null);
+      state = migrateState(saved, defaultState);
+      if (state.routine === undefined) state.routine = null;
+      const rawDraft = (await dbGet('activeSessionDraft', null)) || readDraftMirror(null);
+      const snap = extractRestoredDraft(rawDraft);
+      pendingDraft = snap ? snap.draft : null;
+      pendingDraftMeta = snap ? { exIdx: snap.exIdx || 0, setIdx: snap.setIdx || 0, savedAt: snap.savedAt || 0 } : { exIdx: 0, setIdx: 0, savedAt: 0 };
+      await restoreTimer();
+      render();
+    }
+  } catch (err) {
+    console.error('Boot error:', err);
+    authError = 'Ocurrió un error al iniciar. Reintenta en un momento.';
+    try { showAuthView('auth'); } catch {}
+  } finally {
     hideSplash();
     clearInterval(sTimer);
   }
