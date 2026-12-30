@@ -203,9 +203,14 @@ export function renderSimpleRoutine(ctx) {
                     ${sm.includedPreferences?.length ? `<div class="small" style="color:var(--accent-text,#78a6e8)"><strong>Incluido por ti:</strong> ${sm.includedPreferences.map((n) => esc(n)).join(', ')}</div>` : ''}
                     ${sm.safetyWarnings?.map((w) => `<div class="ob-alert" style="font-size:11.5px;padding:8px 10px">${esc(w)}</div>`).join('') || ''}
                     ${sm.clinicalNotes?.map((n) => `<div class="small muted">• ${esc(n)}</div>`).join('') || ''}
-                    <div class="small dim" style="padding-top:4px;border-top:1px solid var(--border-hairline)">
+                    <div class="small dim" style="padding-top:6px;border-top:1px solid var(--border-hairline);display:flex;flex-direction:column;gap:4px">
                       ${(sm.sources || []).map((s) => `<div>— ${esc(s)}</div>`).join('')}
                     </div>
+                    ${sm.portals?.length ? `
+                      <div class="row" style="gap:6px;padding-top:6px">
+                        ${sm.portals.map((pt) => `<a class="chip" style="padding:6px 12px;font-size:11.5px;text-decoration:none;display:inline-flex;align-items:center" href="${esc(pt.url)}" target="_blank" rel="noopener noreferrer">${esc(pt.name)} ↗</a>`).join('')}
+                      </div>
+                    ` : ''}
                   </div>
                 </details>
               `;

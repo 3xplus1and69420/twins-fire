@@ -1,8 +1,16 @@
 // Motor determinista de rutinas basado en evidencia científica (sin selección aleatoria).
-// Referencias: ACSM Position Stand (2009), Schoenfeld et al. (2017, J. Sports Sci.),
-// AHA/ACSM Resistance Training in Hypertension & Diabetes, WHO (2020) Physical Activity Guidelines.
+// Fuentes consultadas: PubMed (Schoenfeld et al. 2017/2019; metaanálisis JRT), SciELO,
+// Portal Regional BVS / LILACS, OPS (PAHO) / OMS (2020), Google Académico y ACSM/AHA.
 import { CURATED_EXERCISES } from '../data/exercises-es.js';
 import { DAY_FULL } from './db.js';
+
+const REFERENCE_PORTALS = [
+  { name: 'SciELO', url: 'https://scielo.org/es/' },
+  { name: 'BVS / LILACS', url: 'https://pesquisa.bvsalud.org/portal/?lang=es' },
+  { name: 'PubMed', url: 'https://pubmed.ncbi.nlm.nih.gov/' },
+  { name: 'Google Académico', url: 'https://scholar.google.es/' },
+  { name: 'OPS / OMS', url: 'https://www.paho.org/es/temas/actividad-fisica' }
+];
 
 const SPLIT_TEMPLATES = {
   full: {
@@ -45,8 +53,10 @@ const GOAL_PREFS = {
     rir: '1–2 RIR',
     restScale: 1.0,
     sources: [
-      'Schoenfeld et al. (2017): ≥10 series/músculo/semana y frecuencia ≥2× maximizan hipertrofia.',
-      'ACSM (2009): compuestos multiarticulares al inicio, 8–12 reps, descansos de 90–150 s en básicos.'
+      'PubMed · Schoenfeld, Ogborn & Krieger (2017, J. Sports Sci.): relación dosis-respuesta (≥10 series/músculo/sem) para hipertrofia.',
+      'PubMed · Schoenfeld, Grgic & Krieger (2019, J. Sports Sci.): a volumen equiparado, frecuencia 2–3×/sem distribuye mejor la fatiga.',
+      'SciELO / BVS: revisiones de dosificación recomiendan 60–80% 1RM, 6–12 reps, 0–3 RIR y 2–3 min en básicos multiarticulares.',
+      'OPS / OMS: ≥2 días/sem de fortalecimiento muscular involucrando grandes grupos.'
     ],
     priority: {
       push_h: ['Incline_Dumbbell_Press', 'Dumbbell_Bench_Press', 'Barbell_Bench_Press_-_Medium_Grip', 'Leverage_Incline_Chest_Press', 'Machine_Bench_Press', 'Pushups', 'Dips_-_Chest_Version'],
@@ -74,8 +84,9 @@ const GOAL_PREFS = {
     rir: '2 RIR',
     restScale: 0.85,
     sources: [
-      'ACSM (2009) & WHO (2020): priorizar fuerza multiarticular para preservar masa magra + gasto aeróbico.',
-      'AHA: combinar trabajo de grandes grupos musculares con cardio moderado/interválico.'
+      'OPS / OMS: fuerza muscular ≥2 días/sem + 150–300 min/sem aeróbicos moderados (o 75–150 min vigorosos) y menor sedentarismo.',
+      'PubMed (J. Sports Sci.): metaanálisis sobre salto de cuerda reporta mejoras en aptitud cardiorrespiratoria y composición corporal.',
+      'SciELO / LILACS: el entrenamiento combinado (fuerza + aeróbico) preserva masa magra y optimiza respuesta cardiometabólica.'
     ],
     priority: {
       push_h: ['Dumbbell_Bench_Press', 'Barbell_Bench_Press_-_Medium_Grip', 'Machine_Bench_Press', 'Pushups', 'Incline_Dumbbell_Press'],
@@ -103,8 +114,9 @@ const GOAL_PREFS = {
     rir: '1–2 RIR',
     restScale: 0.95,
     sources: [
-      'Schoenfeld et al. (2017): volumen equilibrado con frecuencia 2×/semana y sobrecarga progresiva.',
-      'ACSM (2009): balance empuje/tirón/pierna en 8–12 repeticiones.'
+      'PubMed · Schoenfeld et al. (2017, J. Strength Cond. Res.): hipertrofia equivalente en amplio espectro de cargas cerca del fallo (1–3 RIR).',
+      'SciELO / BVS: progresión de carga/volumen en 8–12 reps con descansos de 75–120 s según complejidad articular.',
+      'OPS / OMS: combinar fuerza de grandes grupos musculares con actividad aeróbica regular.'
     ],
     priority: {
       push_h: ['Dumbbell_Bench_Press', 'Incline_Dumbbell_Press', 'Barbell_Bench_Press_-_Medium_Grip', 'Machine_Bench_Press', 'Pushups'],
@@ -132,8 +144,9 @@ const GOAL_PREFS = {
     rir: '2–3 RIR',
     restScale: 0.72,
     sources: [
-      'WHO (2020) & ACSM: base aeróbica (150–300 min/sem moderada o 75–150 min vigorosa) + fuerza de resistencia.',
-      'ACSM (2009): 12–20 reps con descansos cortos (45–75 s) mejoran resistencia muscular local.'
+      'OPS / OMS: 150–300 min/sem aeróbicos moderados o 75–150 min vigorosos + fortalecimiento ≥2 días/sem.',
+      'PubMed (J. Sports Sci.): protocolos continuos e interválicos con cuerda de saltar elevan VO2max y capacidad funcional.',
+      'SciELO / LILACS & ACSM: 12–20 reps con pausas cortas (45–75 s) mejoran resistencia muscular local.'
     ],
     priority: {
       push_h: ['Pushups', 'Incline_Push-Up', 'Machine_Bench_Press', 'Dumbbell_Bench_Press'],
@@ -162,7 +175,7 @@ function assignSplit(activeIndices) {
   if (n <= 3) {
     return {
       keys: Array(n).fill('full'),
-      reason: `Frecuencia ${n}×/sem Full Body (óptimo según Schoenfeld et al. 2017 para repartir volumen con recuperación de 48 h).`
+      reason: `Frecuencia ${n}×/sem Full Body (PubMed · Schoenfeld et al. 2019 y OPS: distribuye volumen semanal con ~48 h de recuperación).`
     };
   }
   if (n === 4) {
@@ -207,12 +220,12 @@ function buildClinicalProfile(profile) {
   const blockedIds = new Set();
 
   if (hasCardioRisk) {
-    notes.push('HTA / Cardiopatía (ACSM/AHA): rango 10–15 reps, descanso mínimo 90–120 s, esfuerzo moderado (RIR 3) y prohibida la maniobra de Valsalva (exhala al levantar).');
+    notes.push('HTA / Cardiopatía (SciELO/LILACS · AHA/ACSM): 10–15 reps al 50–70% 1RM, descansos ≥90–120 s, esfuerzo moderado (RIR 3) y prohibida la maniobra de Valsalva (exhala al levantar).');
     blockedIds.add('Handstand_Push-Ups');
     blockedIds.add('Barbell_Deadlift');
   }
   if (hasDiabetes) {
-    notes.push('Diabetes / RI (ACSM/ADA): prioriza grandes grupos musculares + bloque aeróbico para mejorar captación de glucosa.');
+    notes.push('Diabetes / RI (SciELO/LILACS · ACSM): entrenamiento combinado (grandes grupos musculares + aeróbico) para mejorar captación de glucosa y HbA1c; vigila hipoglucemia si usas insulina o secretagogos.');
   }
   if (hasHernia) {
     notes.push('Hernia discal / lumbar: se evitan cargas axiales pesadas en columna y se priorizan máquinas con soporte o calistenia controlada.');
@@ -496,7 +509,8 @@ export function generateRoutine(profile, seedOffset = 0) {
       includedPreferences: [...includedPrefNames],
       clinicalNotes: clinical.notes,
       safetyWarnings,
-      sources: goalSpec.sources
+      sources: goalSpec.sources,
+      portals: REFERENCE_PORTALS
     }
   };
 }
