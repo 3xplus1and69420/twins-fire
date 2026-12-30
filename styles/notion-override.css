@@ -1527,6 +1527,24 @@ body.auth-locked .voice-sheet-backdrop {
   border-color: var(--accent-primary) !important;
   border-top: 2px solid var(--accent-primary) !important;
 }
+.ios-mode .slider-label {
+  color: var(--text-primary) !important;
+}
+.ios-mode .slider-readout span {
+  color: var(--text-secondary) !important;
+}
+.ios-mode .variant-card.active {
+  border-color: var(--accent-primary) !important;
+  box-shadow: 0 0 0 1px var(--accent-primary) !important;
+}
+.nudge-btn {
+  background: var(--bg-card) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-strong) !important;
+}
+.nudge-btn:hover {
+  background: var(--bg-hover) !important;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .tb-track > i { transition: none; }
