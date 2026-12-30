@@ -2,7 +2,7 @@
 import { FOODS_DB } from '../data/foods.js';
 import { EQUIPMENT_LABELS, MUSCLE_LABELS, exerciseImageUrl } from '../data/exercises-es.js';
 import { DAY_NAMES, DAY_FULL, todayISO, todayDayIndex } from './db.js';
-import { generateRoutine, generateSpecialSession, buildEffectiveWeek, getAlternatives, computeStreak } from './routine-engine.js';
+import { generateRoutine, generateCustomRoutine, generateSpecialSession, buildEffectiveWeek, estimateSessionMinutes, getAlternatives, computeStreak } from './routine-engine.js';
 import { computeTargets, evaluateDayAdvice, searchOpenFoodFacts } from './nutrition-engine.js';
 import { renderDynamicPlateSVG } from './charts.js';
 import { FATIGUE_LEVELS } from './body-map.js';
@@ -225,6 +225,34 @@ export function renderSimpleRoutine(ctx) {
   const effWeek = buildEffectiveWeek(state.routine, state.specialOverride, todayISO());
   const viewMode = (() => { try { return localStorage.getItem('tf_routine_view') === 'table' ? 'table' : 'cards'; } catch { return 'cards'; } })();
   const sciOpen = (() => { try { return localStorage.getItem('tf_sci_open') === '1'; } catch { return false; } })();
+  const mqOpen = (() => {
+    try {
+      const v = localStorage.getItem('tf_mq_open');
+      return v === null ? !state.routine : v === '1';
+    } catch { return !state.routine; }
+  })();
+  const mqDefaults = (() => {
+    const saved = state.profile.customQuiz || {};
+    const activeDays = (state.profile.schedule || []).map((d, i) => (d.active ? i : -1)).filter((i) => i >= 0);
+    return {
+      minutes: Number(saved.minutes) || 40,
+      activeDays: Array.isArray(saved.activeDays) && saved.activeDays.length ? saved.activeDays : (activeDays.length ? activeDays : [0, 2, 4]),
+      focusEquipment: saved.focusEquipment || state.profile.focusEquipment || 'balanced',
+      muscleCounts: {
+        chest: 2, back: 2, shoulders: 1, arms: 1, legs: 2, core: 1, cardio: 1,
+        ...(saved.muscleCounts || {})
+      }
+    };
+  })();
+  const mqPct = Math.max(0, Math.min(100, ((mqDefaults.minutes - 20) / 70) * 100));
+  const MQ_GROUPS = [
+    ['chest', 'Pecho'], ['back', 'Espalda'], ['shoulders', 'Hombros'],
+    ['arms', 'Brazos'], ['legs', 'Pierna'], ['core', 'Core'], ['cardio', 'Cardio']
+  ];
+  const MQ_FOCUS = [
+    ['balanced', 'Balanceado'], ['machine', 'Máquina'], ['calisthenics', 'Calistenia'],
+    ['dumbbell', 'Mancuerna'], ['barbell', 'Barra'], ['cardio', 'Cardio']
+  ];
 
   mainEl.innerHTML = `
     <div class="view-header">
@@ -249,6 +277,56 @@ export function renderSimpleRoutine(ctx) {
             <button class="btn btn-primary" id="nlpApplyBtn">Crear</button>
           </div>
         </section>
+
+        <!-- 1.5 Mini cuestionario del generador (tiempo, enfoque y ejercicios por grupo) -->
+        <details class="science-box" id="miniQuizDetails" style="margin-bottom:14px" ${mqOpen ? 'open' : ''}>
+          <summary>Mini cuestionario del generador <span class="small dim">(tiempo, enfoque, grupos)</span></summary>
+          <div class="stack" style="gap:12px;margin-top:10px">
+            <div class="ob-slider-wrap">
+              <div class="row-between">
+                <span class="field-lbl">Tiempo por sesión</span>
+                <strong class="ob-slider-val tabular" id="mqMinVal">${mqDefaults.minutes} min</strong>
+              </div>
+              <div class="ob-slider-row">
+                <button type="button" class="nudge-btn ob-nudge" id="mqMinSub" aria-label="Restar 5 minutos">−</button>
+                <input type="range" class="syc-slider ob-range" id="mqMinRange" min="20" max="90" step="5" value="${mqDefaults.minutes}" style="--pct:${mqPct.toFixed(1)}%">
+                <button type="button" class="nudge-btn ob-nudge" id="mqMinAdd" aria-label="Sumar 5 minutos">+</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="field-lbl" style="margin-bottom:6px">Días de entrenamiento</div>
+              <div class="ob-chips">
+                ${DAY_NAMES.map((dn, i) => `<button type="button" class="chip ${mqDefaults.activeDays.includes(i) ? 'active' : ''}" data-mq-day="${i}" style="min-height:40px;padding:6px 10px">${dn}</button>`).join('')}
+              </div>
+            </div>
+
+            <div>
+              <div class="field-lbl" style="margin-bottom:6px">Enfoque principal</div>
+              <div class="ob-chips">
+                ${MQ_FOCUS.map(([val, lbl]) => `<button type="button" class="chip ${mqDefaults.focusEquipment === val ? 'active' : ''}" data-mq-focus="${val}" style="min-height:40px;padding:6px 10px">${lbl}</button>`).join('')}
+              </div>
+            </div>
+
+            <div>
+              <div class="field-lbl" style="margin-bottom:6px">Ejercicios por grupo muscular (semanal)</div>
+              <div class="mq-grid">
+                ${MQ_GROUPS.map(([k, lbl]) => `
+                  <div class="mq-row">
+                    <span class="small">${lbl}</span>
+                    <div class="row" style="gap:4px;flex-wrap:nowrap">
+                      <button type="button" class="mq-step-btn" data-mq-g="${k}" data-dir="-1" aria-label="Menos ${lbl}">−</button>
+                      <strong class="tabular" id="mqCnt_${k}" style="min-width:18px;text-align:center">${mqDefaults.muscleCounts[k]}</strong>
+                      <button type="button" class="mq-step-btn" data-mq-g="${k}" data-dir="1" aria-label="Más ${lbl}">+</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-primary" style="width:100%;min-height:46px" id="mqBuildBtn">Generar rutina a medida</button>
+          </div>
+        </details>
 
         <!-- 2. Plantillas opcionales colapsadas (no predefinidas por defecto) -->
         <details class="science-box" style="margin-bottom:14px">
@@ -316,7 +394,16 @@ export function renderSimpleRoutine(ctx) {
             </div>
             ${(() => {
               const day = effWeek.days[selectedDayIdx];
-              if (!day || !day.active) return `<div class="empty small" style="padding:12px 0">${DAY_FULL[selectedDayIdx]} · Descanso.</div>`;
+              if (!day || !day.active || !day.exercises?.length) {
+                return `
+                  <div class="empty small" style="padding:14px 0">
+                    ${DAY_FULL[selectedDayIdx]} · Sin ejercicios asignados.
+                    <div style="margin-top:10px">
+                      <button type="button" class="btn btn-sm btn-primary" id="addExToDayBtn">+ Añadir ejercicio</button>
+                    </div>
+                  </div>
+                `;
+              }
               return `
                 <div class="row-between" style="flex-wrap:wrap;gap:8px">
                   <strong style="font-size:15px">${esc(day.dayName)} · ${esc(day.focus)} <span class="small muted tabular">(${day.estimatedMinutes || day.plannedMinutes} min)</span></strong>
@@ -341,7 +428,10 @@ export function renderSimpleRoutine(ctx) {
                               <td class="muted">${esc(eqMap[ex.e] || ex.e)}</td>
                               <td class="tabular">${ex.cardio ? `${ex.targetReps} min` : `${ex.targetSets}×${ex.targetReps}`}</td>
                               <td class="tabular muted">${ex.rest ? `${ex.rest}s` : '—'}</td>
-                              <td style="text-align:right"><button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">⇄</button></td>
+                              <td style="text-align:right;white-space:nowrap">
+                                <button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">⇄</button>
+                                <button class="btn btn-sm btn-danger" data-del-ex="${ei}" aria-label="Eliminar ${esc(ex.n)}">✕</button>
+                              </td>
                             </tr>
                           `;
                         }).join('')}
@@ -363,7 +453,10 @@ export function renderSimpleRoutine(ctx) {
                           <div class="small muted">${esc(eqMap[ex.e] || ex.e)}${ex.rest ? ` · desc. ${ex.rest}s` : ''}</div>
                           <div class="row-between" style="margin-top:6px">
                             <span class="badge ${ex.preferred ? 'crimson' : ''}">${ex.cardio ? `${ex.targetReps} min` : `${ex.targetSets}×${ex.targetReps}`}</span>
-                            <button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">⇄ Cambiar</button>
+                            <div class="row" style="gap:6px;flex-wrap:nowrap">
+                              <button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">⇄</button>
+                              <button class="btn btn-sm btn-danger" data-del-ex="${ei}" aria-label="Eliminar ${esc(ex.n)}">✕</button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -371,10 +464,16 @@ export function renderSimpleRoutine(ctx) {
                   }).join('')}
                 </div>
                 `}
+                <button type="button" class="btn btn-ghost" style="width:100%;min-height:44px;margin-top:4px" id="addExToDayBtn">+ Añadir ejercicio</button>
               `;
             })()}
           </section>
-        ` : '<div class="card empty">Aún no tienes rutina guardada. Escribe cómo quieres entrenar, habla por voz o abre las plantillas opcionales.</div>'}
+        ` : `
+          <div class="card empty stack" style="gap:10px;align-items:center">
+            <div>Aún no tienes rutina guardada. Usa el mini cuestionario, escribe o habla, o añade ejercicios manualmente.</div>
+            <button type="button" class="btn btn-primary" id="addExToDayBtn">+ Añadir primer ejercicio al ${DAY_FULL[selectedDayIdx]}</button>
+          </div>
+        `}
       </div>
     </div>
 
@@ -518,6 +617,208 @@ export function renderSimpleRoutine(ctx) {
   document.getElementById('scienceDetails')?.addEventListener('toggle', (e) => {
     try { localStorage.setItem('tf_sci_open', e.target.open ? '1' : '0'); } catch {}
   });
+  document.getElementById('miniQuizDetails')?.addEventListener('toggle', (e) => {
+    try { localStorage.setItem('tf_mq_open', e.target.open ? '1' : '0'); } catch {}
+  });
+
+  // Mini cuestionario del generador (persistido en state.profile.customQuiz)
+  const persistQuizDraft = (patch) => {
+    state.profile.customQuiz = { ...mqDefaults, ...patch };
+  };
+  const setMqMins = (val) => {
+    const clamped = Math.max(20, Math.min(90, Math.round(Number(val) / 5) * 5));
+    const rng = document.getElementById('mqMinRange');
+    const lbl = document.getElementById('mqMinVal');
+    if (rng) { rng.value = String(clamped); rng.style.setProperty('--pct', `${(((clamped - 20) / 70) * 100).toFixed(1)}%`); }
+    if (lbl) lbl.textContent = `${clamped} min`;
+    persistQuizDraft({ minutes: clamped });
+  };
+  document.getElementById('mqMinRange')?.addEventListener('input', (e) => setMqMins(e.target.value));
+  document.getElementById('mqMinSub')?.addEventListener('click', () => setMqMins((state.profile.customQuiz?.minutes || mqDefaults.minutes) - 5));
+  document.getElementById('mqMinAdd')?.addEventListener('click', () => setMqMins((state.profile.customQuiz?.minutes || mqDefaults.minutes) + 5));
+  mainEl.querySelectorAll('[data-mq-day]').forEach((b) => b.addEventListener('click', () => {
+    const d = Number(b.dataset.mqDay);
+    const cur = new Set(state.profile.customQuiz?.activeDays || mqDefaults.activeDays);
+    if (cur.has(d) && cur.size > 1) cur.delete(d); else cur.add(d);
+    persistQuizDraft({ activeDays: [...cur].sort((a, b2) => a - b2) });
+    renderSimpleRoutine(ctx);
+  }));
+  mainEl.querySelectorAll('[data-mq-focus]').forEach((b) => b.addEventListener('click', () => {
+    persistQuizDraft({ focusEquipment: b.dataset.mqFocus });
+    renderSimpleRoutine(ctx);
+  }));
+  mainEl.querySelectorAll('[data-mq-g]').forEach((b) => b.addEventListener('click', () => {
+    const g = b.dataset.mqG;
+    const dir = Number(b.dataset.dir) || 1;
+    const counts = { ...mqDefaults.muscleCounts, ...(state.profile.customQuiz?.muscleCounts || {}) };
+    counts[g] = Math.max(0, Math.min(5, (Number(counts[g]) || 0) + dir));
+    persistQuizDraft({ muscleCounts: counts });
+    const el = document.getElementById(`mqCnt_${g}`);
+    if (el) el.textContent = String(counts[g]);
+  }));
+  document.getElementById('mqBuildBtn')?.addEventListener('click', async () => {
+    const q = { ...mqDefaults, ...(state.profile.customQuiz || {}) };
+    const total = Object.values(q.muscleCounts).reduce((a, b) => a + (Number(b) || 0), 0);
+    if (!total) return toast('Pon al menos 1 ejercicio en algún grupo muscular.');
+    state.profile.focusEquipment = q.focusEquipment;
+    state.profile.schedule = Array.from({ length: 7 }, (_, i) => ({
+      active: q.activeDays.includes(i),
+      minutes: q.activeDays.includes(i) ? q.minutes : 0,
+      energy: q.minutes >= 50 ? 'high' : 'mid'
+    }));
+    state.routine = generateCustomRoutine(q, state.profile);
+    ctx.clearDraft();
+    try { localStorage.setItem('tf_mq_open', '0'); } catch {}
+    await saveState();
+    toast(`Rutina creada: ${total} ejercicios repartidos en ${q.activeDays.length} días.`);
+    renderSimpleRoutine(ctx);
+  });
+
+  // Helper para obtener/crear el día mutable (especial o plantilla base)
+  const getMutableTargetDay = () => {
+    const eff = buildEffectiveWeek(state.routine, state.specialOverride, todayISO());
+    const effDay = eff.days[selectedDayIdx];
+    if (effDay?.isSpecial && state.specialOverride?.specialDay) {
+      return state.specialOverride.specialDay;
+    }
+    if (typeof effDay?.shiftedFromIdx === 'number' && state.routine?.days?.[effDay.shiftedFromIdx]) {
+      const shiftedDay = state.routine.days[effDay.shiftedFromIdx];
+      if (!shiftedDay.exercises) shiftedDay.exercises = [];
+      return shiftedDay;
+    }
+    if (!state.routine) {
+      state.routine = {
+        createdAt: new Date().toISOString(),
+        goal: state.profile.goal || 'recomp',
+        level: state.profile.level || 'intermediate',
+        seedOffset: 0,
+        blockLabel: 'Custom',
+        days: Array.from({ length: 7 }, (_, i) => ({
+          dayIndex: i, dayName: DAY_FULL[i], active: false,
+          focus: 'Descanso / Movilidad', plannedMinutes: 0, exercises: []
+        }))
+      };
+    }
+    const baseDay = state.routine.days[selectedDayIdx];
+    if (!baseDay.exercises) baseDay.exercises = [];
+    return baseDay;
+  };
+
+  // Eliminar ejercicio con Deshacer inmediato
+  mainEl.querySelectorAll('[data-del-ex]').forEach((btn) => btn.addEventListener('click', async () => {
+    const ei = Number(btn.dataset.delEx);
+    const targetDay = getMutableTargetDay();
+    const removed = targetDay.exercises[ei];
+    if (!removed) return;
+    const prevFocus = targetDay.focus;
+    const prevActive = Boolean(targetDay.active);
+    targetDay.exercises.splice(ei, 1);
+    targetDay.estimatedMinutes = targetDay.exercises.length ? estimateSessionMinutes(targetDay.exercises) : 0;
+    if (!targetDay.exercises.length && !targetDay.isSpecial) {
+      targetDay.active = false;
+      targetDay.focus = 'Descanso / Movilidad';
+    }
+    ctx.clearDraft();
+    await saveState();
+    toast(`Eliminado: ${removed.n}`, async () => {
+      targetDay.exercises.splice(ei, 0, removed);
+      targetDay.active = prevActive || true;
+      targetDay.focus = prevFocus;
+      targetDay.estimatedMinutes = estimateSessionMinutes(targetDay.exercises);
+      await saveState();
+      renderSimpleRoutine(ctx);
+    });
+    renderSimpleRoutine(ctx);
+  }));
+
+  // Añadir ejercicio con buscador + filtros + fotos 4:3
+  document.getElementById('addExToDayBtn')?.addEventListener('click', () => {
+    openModal(`
+      <div class="row-between" style="margin-bottom:10px">
+        <strong>Añadir ejercicio · ${DAY_FULL[selectedDayIdx]}</strong>
+        <button class="btn btn-sm btn-ghost" id="mClose">Cerrar</button>
+      </div>
+      <div class="stack" style="gap:8px;margin-bottom:12px">
+        <input id="addExSearch" type="text" placeholder="Buscar por nombre (ej. press, remo, cuerda…)">
+        <div class="grid-2" style="gap:8px">
+          <select id="addExMuscle">
+            <option value="all">Todos los músculos</option>
+            ${Object.entries(MUSCLE_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}
+          </select>
+          <select id="addExEq">
+            <option value="all">Todo equipo</option>
+            ${Object.entries(EQUIPMENT_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div id="addExGrid" class="picker-grid" style="max-height:52dvh;overflow-y:auto"></div>
+    `);
+    document.getElementById('mClose')?.addEventListener('click', closeModal);
+    const drawPicker = () => {
+      const q = (document.getElementById('addExSearch')?.value || '').toLowerCase().trim();
+      const mf = document.getElementById('addExMuscle')?.value || 'all';
+      const ef = document.getElementById('addExEq')?.value || 'all';
+      const list = CURATED_EXERCISES.filter((ex) => {
+        if (mf !== 'all' && ex.m !== mf) return false;
+        if (ef !== 'all' && ex.e !== ef) return false;
+        if (q && !ex.n.toLowerCase().includes(q) && !ex.id.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const grid = document.getElementById('addExGrid');
+      if (!grid) return;
+      grid.innerHTML = list.length ? list.map((a) => `
+        <button class="picker-card" data-add-pick="${esc(a.id)}">
+          <img src="${exerciseImageUrl(a.id)}" alt="${esc(a.n)}" loading="lazy" onerror="this.style.opacity='0.18'">
+          <div class="pc-meta">
+            <div class="pc-name">${esc(a.n)}</div>
+            <div class="pc-sub">${esc(MUSCLE_LABELS[a.m] || a.m)} · ${esc(EQUIPMENT_LABELS[a.e] || a.e)}</div>
+          </div>
+        </button>
+      `).join('') : '<div class="empty small" style="grid-column:1/-1">Sin coincidencias con ese filtro.</div>';
+
+      grid.querySelectorAll('[data-add-pick]').forEach((b) => b.addEventListener('click', async () => {
+        const picked = CURATED_EXERCISES.find((x) => x.id === b.dataset.addPick);
+        if (!picked) return;
+        const targetDay = getMutableTargetDay();
+        const entry = {
+          id: picked.id, n: picked.n, e: picked.e, m: picked.m, pat: picked.pat,
+          compound: Boolean(picked.compound), cardio: Boolean(picked.cardio), timed: Boolean(picked.timed),
+          targetSets: picked.cardio ? 1 : 3,
+          targetReps: picked.cardio ? '12' : (picked.reps || '10-12'),
+          rest: picked.cardio ? 0 : (picked.rest || 75)
+        };
+        const wasActive = Boolean(targetDay.active);
+        const prevFocus = targetDay.focus;
+        const prevPlanned = targetDay.plannedMinutes;
+        if (!targetDay.active) {
+          targetDay.active = true;
+          targetDay.focus = 'Personalizada';
+          targetDay.plannedMinutes = 40;
+        }
+        targetDay.exercises.push(entry);
+        targetDay.estimatedMinutes = estimateSessionMinutes(targetDay.exercises);
+        ctx.clearDraft();
+        await saveState();
+        closeModal();
+        toast(`Añadido: ${picked.n}`, async () => {
+          targetDay.exercises.pop();
+          if (!wasActive && !targetDay.exercises.length) {
+            targetDay.active = false;
+            targetDay.focus = prevFocus;
+            targetDay.plannedMinutes = prevPlanned;
+          }
+          targetDay.estimatedMinutes = targetDay.exercises.length ? estimateSessionMinutes(targetDay.exercises) : 0;
+          await saveState();
+          renderSimpleRoutine(ctx);
+        });
+        renderSimpleRoutine(ctx);
+      }));
+    };
+    document.getElementById('addExSearch')?.addEventListener('input', drawPicker);
+    document.getElementById('addExMuscle')?.addEventListener('change', drawPicker);
+    document.getElementById('addExEq')?.addEventListener('change', drawPicker);
+    drawPicker();
+  });
   document.getElementById('trainThisDayBtn')?.addEventListener('click', () => onOpenWorkout(selectedDayIdx));
   document.getElementById('toggleAdvRoutine')?.addEventListener('click', () => {
     ctx.setShowAdvanced(!showAdvanced); renderSimpleRoutine(ctx);
@@ -532,12 +833,9 @@ export function renderSimpleRoutine(ctx) {
 
   mainEl.querySelectorAll('[data-swap-ex]').forEach((btn) => btn.addEventListener('click', () => {
     const ei = Number(btn.dataset.swapEx);
-    const eff = buildEffectiveWeek(state.routine, state.specialOverride, todayISO());
-    const effDay = eff.days[selectedDayIdx];
-    const day = effDay?.isSpecial
-      ? state.specialOverride.specialDay
-      : (state.routine?.days?.[selectedDayIdx] || effDay);
+    const day = getMutableTargetDay();
     const ex = day.exercises[ei];
+    if (!ex) return;
     const alts = getAlternatives(ex, state.profile);
     openModal(`
       <div class="row-between" style="margin-bottom:10px">

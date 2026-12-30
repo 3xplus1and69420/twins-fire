@@ -265,9 +265,10 @@ function isExerciseSafe(ex, injSet, clinical) {
   return true;
 }
 
-function scoreExercise(ex, { goalSpec, eqSet, level, clinical, preferredSet }) {
+function scoreExercise(ex, { goalSpec, eqSet, level, clinical, preferredSet, focusEq }) {
   let score = 0;
   if (preferredSet.has(ex.id)) score += 1000;
+  if (focusEq && focusEq !== 'balanced' && ex.e === focusEq) score += 85;
 
   // Prioridad científica explícita según objetivo y patrón
   const list = goalSpec.priority[ex.pat] || [];
@@ -389,7 +390,7 @@ export function generateRoutine(profile, seedOffset = 0) {
   const activeIndices = schedule.map((d, i) => (d.active && d.minutes >= 15 ? i : -1)).filter((i) => i >= 0);
   const splitPlan = assignSplit(activeIndices);
 
-  const pickCtx = { goalSpec, eqSet, injSet, level, clinical, preferredSet };
+  const pickCtx = { goalSpec, eqSet, injSet, level, clinical, preferredSet, focusEq: profile.focusEquipment || 'balanced' };
   const includedPrefNames = new Set();
 
   const days = schedule.map((day, idx) => {
@@ -563,6 +564,150 @@ export function getProgressionTip(exercise, workouts, unit = 'kg') {
   return `Última marca (${last.date}): ${last.best.weight} ${unit} × ${last.best.reps} reps (1RM est. ${last.best.rm} ${unit}).`;
 }
 
+export { estimateMinutes as estimateSessionMinutes };
+
+// Generador a medida desde el mini-cuestionario: respeta tiempo, enfoque (máquina/calistenia/etc.)
+// y la cantidad EXACTA de ejercicios por grupo muscular, repartidos en los días elegidos.
+export function generateCustomRoutine(config, profile) {
+  const activeDays = (Array.isArray(config.activeDays) && config.activeDays.length ? config.activeDays : [0, 2, 4])
+    .filter((d) => d >= 0 && d <= 6)
+    .sort((a, b) => a - b);
+  const mins = Math.max(20, Math.min(90, Number(config.minutes) || 45));
+  const focusEq = config.focusEquipment || 'balanced';
+  const rawEq = Array.isArray(config.equipment) && config.equipment.length
+    ? [...config.equipment]
+    : (focusEq !== 'balanced' ? [focusEq, 'calisthenics'] : ['machine', 'barbell', 'dumbbell', 'calisthenics', 'cardio']);
+  if (focusEq !== 'balanced' && !rawEq.includes(focusEq)) rawEq.push(focusEq);
+  const eqSet = new Set(rawEq);
+
+  const injSet = normalizeInjuries(profile.injuries, profile.pathologies);
+  const clinical = buildClinicalProfile(profile);
+  const goalSpec = GOAL_PREFS[profile.goal] || GOAL_PREFS.recomp;
+  const level = profile.level || 'intermediate';
+  const baseSets = clinical.hasCardioRisk ? 3 : (level === 'beginner' ? 3 : level === 'advanced' ? 4 : 3);
+  const preferredSet = new Set(profile.preferredExercises || []);
+  const pickCtx = { goalSpec, eqSet, injSet, level, clinical, preferredSet, focusEq };
+
+  const groupMap = {
+    chest:     { label: 'Pecho',   muscles: ['chest'] },
+    back:      { label: 'Espalda', muscles: ['lats', 'middle back'] },
+    shoulders: { label: 'Hombros', muscles: ['shoulders'] },
+    arms:      { label: 'Brazos',  muscles: ['biceps', 'triceps'] },
+    legs:      { label: 'Pierna',  muscles: ['quadriceps', 'hamstrings', 'glutes', 'calves'] },
+    core:      { label: 'Core',    muscles: ['abdominals'] },
+    cardio:    { label: 'Cardio',  muscles: ['cardio'] }
+  };
+
+  const counts = config.muscleCounts || {};
+  const bucketed = [];
+  for (const [key, meta] of Object.entries(groupMap)) {
+    const want = Math.max(0, Math.min(5, Number(counts[key] ?? 0)));
+    if (!want) continue;
+    const mSet = new Set(meta.muscles);
+    let pool = CURATED_EXERCISES.filter((ex) =>
+      mSet.has(ex.m) && eqSet.has(ex.e) && isExerciseSafe(ex, injSet, clinical)
+    );
+    // Si el enfoque elegido dejó vacío algún grupo, permitir respaldo seguro de calistenia/cualquier equipo
+    if (pool.length < want) {
+      const backup = CURATED_EXERCISES.filter((ex) =>
+        mSet.has(ex.m) && isExerciseSafe(ex, injSet, clinical) && !pool.some((p) => p.id === ex.id)
+      );
+      pool = [...pool, ...backup];
+    }
+    const ranked = pool.sort((a, b) => scoreExercise(b, pickCtx) - scoreExercise(a, pickCtx));
+    const chosenGroup = ranked.slice(0, want).map((ex) =>
+      formatExerciseEntry(ex, {
+        goalSpec, baseSets, mins, clinical,
+        isPreferred: focusEq !== 'balanced' && ex.e === focusEq ? false : preferredSet.has(ex.id),
+        blockLabel: 'Custom'
+      })
+    );
+    if (chosenGroup.length) bucketed.push({ key, label: meta.label, items: chosenGroup });
+  }
+
+  // Repartir grupos equilibradamente entre los días activos (estilo round-robin por grupo -> días)
+  const dayBuckets = activeDays.map(() => ({ items: [], labels: new Set() }));
+  let cursor = 0;
+  for (const grp of bucketed) {
+    if (grp.key === 'cardio') {
+      // Cardio al final de los días activos en turno
+      grp.items.forEach((it, idx) => {
+        const slot = dayBuckets[idx % dayBuckets.length];
+        slot.items.push(it);
+        slot.labels.add('Cardio');
+      });
+      continue;
+    }
+    const targetDay = dayBuckets[cursor % dayBuckets.length];
+    grp.items.forEach((it) => targetDay.items.push(it));
+    targetDay.labels.add(grp.label);
+    cursor += 1;
+  }
+
+  // Si un día quedó vacío y sobran ejercicios de un día con muchos, equilibrar
+  for (let i = 0; i < dayBuckets.length; i += 1) {
+    if (dayBuckets[i].items.length === 0) {
+      const donor = dayBuckets.reduce((best, cur) => (cur.items.length > best.items.length ? cur : best), dayBuckets[0]);
+      if (donor.items.length >= 2) {
+        const moved = donor.items.pop();
+        dayBuckets[i].items.push(moved);
+        dayBuckets[i].labels.add(groupMap[Object.keys(groupMap).find((k) => groupMap[k].muscles.includes(moved.m))]?.label || 'Mixto');
+      }
+    }
+  }
+
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const pos = activeDays.indexOf(i);
+    if (pos === -1 || !dayBuckets[pos].items.length) {
+      return {
+        dayIndex: i,
+        dayName: DAY_FULL[i],
+        active: false,
+        focus: 'Descanso / Movilidad',
+        plannedMinutes: 0,
+        energy: 'low',
+        exercises: []
+      };
+    }
+    const b = dayBuckets[pos];
+    return {
+      dayIndex: i,
+      dayName: DAY_FULL[i],
+      active: true,
+      focus: [...b.labels].slice(0, 3).join(' + ') || 'Personalizada',
+      plannedMinutes: mins,
+      estimatedMinutes: estimateMinutes(b.items),
+      energy: mins >= 50 ? 'high' : 'mid',
+      exercises: b.items
+    };
+  });
+
+  const totalSets = days.reduce((acc, d) => acc + (d.exercises || []).filter((e) => !e.cardio).reduce((s, e) => s + e.targetSets, 0), 0);
+  const focusNames = { balanced: 'Balanceado', machine: 'Máquina / Polea', calisthenics: 'Calistenia', dumbbell: 'Mancuerna', barbell: 'Barra', cardio: 'Cardio' };
+
+  return {
+    createdAt: new Date().toISOString(),
+    goal: profile.goal,
+    level,
+    seedOffset: 0,
+    blockLabel: 'Custom',
+    days,
+    scienceMeta: {
+      goalLabel: `${goalSpec.label} · Enfoque ${focusNames[focusEq] || focusEq}`,
+      blockLabel: 'A medida',
+      splitReason: `Generado a tu medida: ${activeDays.length} días × ~${mins} min priorizando ${focusNames[focusEq] || 'balance'}.`,
+      repRange: clinical.hasCardioRisk ? '10–15 reps (RIR 3, sin Valsalva)' : `${goalSpec.repsCompound} comp. · ${goalSpec.repsIso} ais. (${goalSpec.rir})`,
+      totalWeeklySets: totalSets,
+      equipmentUsed: [...eqSet],
+      includedPreferences: [...(profile.preferredExercises || [])].map((id) => CURATED_EXERCISES.find((e) => e.id === id)?.n).filter(Boolean),
+      clinicalNotes: clinical.notes,
+      safetyWarnings: [],
+      sources: goalSpec.sources,
+      portals: REFERENCE_PORTALS
+    }
+  };
+}
+
 export function generateSpecialSession(parsed, profile, dayIdx = 0) {
   const rawEq = Array.isArray(profile.equipment) && profile.equipment.length ? profile.equipment : ['calisthenics'];
   const eqSet = new Set(rawEq);
@@ -596,7 +741,7 @@ export function generateSpecialSession(parsed, profile, dayIdx = 0) {
     targetSet.has(ex.m) && isExerciseSafe(ex, injSet, clinical)
   );
 
-  const pickCtx = { goalSpec, eqSet, injSet, level, clinical, preferredSet };
+  const pickCtx = { goalSpec, eqSet, injSet, level, clinical, preferredSet, focusEq: profile.focusEquipment || 'balanced' };
   const ranked = [...fallbackPool].sort((a, b) => scoreExercise(b, pickCtx) - scoreExercise(a, pickCtx));
 
   const chosen = [];
@@ -695,7 +840,8 @@ export function buildEffectiveWeek(routine, specialOverride, todayDateISO) {
         ...src,
         dayIndex: i,
         dayName: DAY_FULL[i],
-        shiftedFrom: src?.active ? DAY_FULL[i - 1].slice(0, 3) : ''
+        shiftedFrom: src?.active ? DAY_FULL[i - 1].slice(0, 3) : '',
+        shiftedFromIdx: i - 1
       };
     }
   }
