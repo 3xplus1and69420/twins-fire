@@ -29,7 +29,15 @@ const PATHS = {
   chevronDown: '<polyline points="6 9 12 15 18 9"/>',
   stethoscope: '<path d="M4 3v5a4 4 0 0 0 8 0V3M8 12v3a4 4 0 0 0 8 0v-2"/><circle cx="16" cy="11" r="2"/>',
   compass: '<circle cx="12" cy="12" r="9"/><polygon points="16 8 14 14 8 16 10 10 16 8"/>',
-  refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>'
+  refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>',
+  catPush: '<line x1="12" y1="5" x2="12" y2="19"/><path d="M9 12H4M6.5 9.5L4 12l2.5 2.5M15 12h5M17.5 9.5L20 12l-2.5 2.5"/>',
+  catPull: '<line x1="12" y1="5" x2="12" y2="19"/><path d="M3 12h6M6.5 9.5L9 12l-2.5 2.5M21 12h-6M17.5 9.5L15 12l2.5 2.5"/>',
+  catBack: '<path d="M12 4v16M5 7l4 1.5L12 6l3 2.5L19 7l-1.5 7L12 18l-5.5-4L5 7z"/><path d="M8.5 11.5L12 13l3.5-1.5"/>',
+  catLegs: '<path d="M13 3L5.5 13h5.5l-1 8 8.5-11h-5.5l1-7z"/>',
+  catCardio: '<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>',
+  catTorso: '<path d="M6 6h12l-2 10-4 2-4-2L6 6z"/><path d="M9 10h6M12 6v12"/>',
+  catRest: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
+  barcode: '<path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12"/><line x1="2.5" y1="12" x2="21.5" y2="12"/>'
 };
 
 export function icon(name, size = 18, extraClass = '') {

@@ -3,7 +3,7 @@ import { FOODS_DB } from '../data/foods.js';
 import { EQUIPMENT_LABELS, MUSCLE_LABELS, exerciseImageUrl, exerciseGifUrl, exerciseSupportsUnilateral, cacheRoutineMediaOffline } from '../data/exercises-es.js';
 import { DAY_NAMES, DAY_FULL, todayISO, todayDayIndex } from './db.js';
 import { generateRoutine, generateCustomRoutine, generateSpecialSession, buildEffectiveWeek, estimateSessionMinutes, getAlternatives, computeStreak } from './routine-engine.js';
-import { computeTargets, evaluateDayAdvice, searchUSDAFoods, getUSDAFoodDetail, searchOpenFoodFacts } from './nutrition-engine.js';
+import { computeTargets, evaluateDayAdvice, searchUSDAFoods, getUSDAFoodDetail, searchOpenFoodFactsES, lookupBarcodeOFF } from './nutrition-engine.js';
 import { renderThreeThirdsPlateSVG } from './charts.js';
 import { FATIGUE_LEVELS } from './body-map.js';
 import { ROUTINE_PRESETS, VOICE_QUESTIONS, parseNaturalRoutine, parseSpecialSession } from './voice-wizard.js';
@@ -31,6 +31,27 @@ const SAUCE_TYPES = [
 ];
 
 const ING_COLORS = ['#4B6584', '#A59E92', '#8B6B43', '#4D6B59', '#9A4A43', '#787774'];
+
+function stripAccents(str) {
+  return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+export function resolveDayCategoryIcon(day) {
+  if (!day || !day.active || !day.exercises?.length) return 'catRest';
+  const f = stripAccents(day.focus || '');
+  if (/descanso|rest|sin asignar/.test(f)) return 'catRest';
+  if (/cardio|hiit|core|abs/.test(f)) return 'catCardio';
+  if (/empuje|push|pecho|hombro/.test(f)) return 'catPush';
+  if (/espalda/.test(f)) return 'catBack';
+  if (/tiron|pull/.test(f)) return 'catPull';
+  if (/pierna|leg|gluteo|cuadricep|femoral/.test(f)) return 'catLegs';
+  if (/torso|upper|cuerpo\s*completo|full/.test(f)) return 'catTorso';
+  const ms = new Set(day.muscles || []);
+  if (ms.has('quadriceps') || ms.has('hamstrings') || ms.has('glutes')) return 'catLegs';
+  if (ms.has('lats') || ms.has('middle back')) return 'catBack';
+  if (ms.has('chest') || ms.has('shoulders')) return 'catPush';
+  return 'catTorso';
+}
 
 export function renderFatiguePanel(recovery, selectedMuscle, unit, esc) {
   const info = recovery[selectedMuscle] || Object.values(recovery)[0];
@@ -327,20 +348,25 @@ export function renderSimpleRoutine(ctx) {
           }, 'Ver sustento científico') : ''}
         </div>
         <div class="day-strip">
-          ${effWeek.days.map((d, i) => `
-            <button class="day-pill ${selectedDayIdx === i ? 'selected' : ''} ${i === todayDayIndex() ? 'today' : ''}" data-sel-day="${i}">
-              <div class="d-name">${DAY_NAMES[i]}</div>
-              <div class="d-focus">${esc(d.active ? d.focus : 'Desc.')}</div>
-              <div class="d-min">${d.active ? `${d.estimatedMinutes || d.plannedMinutes}m` : '—'}</div>
-            </button>
-          `).join('')}
+          ${effWeek.days.map((d, i) => {
+            const catIcon = resolveDayCategoryIcon(d);
+            const focusLbl = d.active ? d.focus : 'Descanso';
+            const minLbl = d.active ? `${d.estimatedMinutes || d.plannedMinutes}m` : '—';
+            return `
+              <button type="button" class="day-pill ${selectedDayIdx === i ? 'selected' : ''} ${i === todayDayIndex() ? 'today' : ''}" data-sel-day="${i}" aria-label="${esc(`${DAY_FULL[i]} · ${focusLbl} · ${minLbl}`)}" title="${esc(`${DAY_FULL[i]} · ${focusLbl}`)}">
+                <div class="d-name">${DAY_NAMES[i]}</div>
+                <div class="d-icon">${icon(catIcon, 19)}</div>
+                <div class="d-min tabular">${minLbl}</div>
+              </button>
+            `;
+          }).join('')}
         </div>
         ${(() => {
           const day = effWeek.days[selectedDayIdx];
           if (!day || !day.active || !day.exercises?.length) {
             return `
               <div class="empty small" style="padding:14px 0">
-                ${DAY_FULL[selectedDayIdx]} · Sin ejercicios.
+                <strong style="color:var(--text-primary)">${DAY_FULL[selectedDayIdx]} · Descanso</strong>
                 <div style="margin-top:10px">
                   <button type="button" class="btn btn-sm btn-primary" id="addExToDayBtn">+ Añadir ejercicio</button>
                 </div>
@@ -919,15 +945,47 @@ function foodStepForUnit(unitId) {
   return (unitId === 'g' || unitId === 'ml') ? 10 : 1;
 }
 
+let nutDebounceTimer = null;
+let nutSearchSeq = 0;
+let activeBarcodeStream = null;
+let activeBarcodeRaf = 0;
+let barcodeLifecycleBound = false;
+let nutDocClickHandler = null;
+
+function stopBarcodeScanner() {
+  if (activeBarcodeRaf) {
+    try { cancelAnimationFrame(activeBarcodeRaf); } catch {}
+    activeBarcodeRaf = 0;
+  }
+  if (activeBarcodeStream) {
+    try { activeBarcodeStream.getTracks().forEach((t) => t.stop()); } catch {}
+    activeBarcodeStream = null;
+  }
+}
+
+if (!barcodeLifecycleBound && typeof document !== 'undefined') {
+  barcodeLifecycleBound = true;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopBarcodeScanner(); });
+  window.addEventListener('pagehide', () => stopBarcodeScanner());
+}
+
+function foodSourceBadge(food) {
+  if (!food) return { label: 'Local', tone: 'neutral' };
+  if (food.source === 'custom') return { label: 'Propio', tone: 'ok' };
+  if (food.source === 'usda_fdc') return { label: 'USDA', tone: 'ok' };
+  if (food.source === 'open_food_facts') return { label: 'OFF', tone: 'neutral' };
+  return { label: 'Local', tone: 'neutral' };
+}
+
 function matchLocalFoods(allFoods, term) {
-  const raw = String(term || '').trim().toLowerCase();
+  const raw = stripAccents(term);
   if (!raw) {
-    return allFoods.filter((f) => ['eggs', 'arepa', 'chicken_breast', 'white_rice', 'black_beans', 'salad_mix', 'plantain_ripe', 'avocado'].includes(f.id));
+    return allFoods.filter((f) => ['eggs', 'arepa', 'queso_llanero', 'mortadela_clasica', 'chicken_breast', 'white_rice', 'black_beans', 'salad_mix', 'avocado'].includes(f.id));
   }
   const tokens = raw.split(/\s+/).filter(Boolean).map((t) => (t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t));
   return allFoods.filter((f) => {
-    const nm = String(f.name || '').toLowerCase();
-    return nm.includes(raw) || tokens.every((tk) => nm.includes(tk));
+    const hay = stripAccents([f.name, ...(Array.isArray(f.aliases) ? f.aliases : []), f.brand || ''].join(' '));
+    return hay.includes(raw) || tokens.every((tk) => hay.includes(tk));
   }).slice(0, 8);
 }
 
@@ -955,16 +1013,16 @@ function formatUsdaError(errCode, cachedCount = 0) {
       ? 'USDA tardó demasiado. Mostrando caché local.'
       : 'USDA tardó demasiado en responder. Reintenta en unos segundos.';
   }
-  return 'No se pudo consultar USDA en este momento.';
+  return '';
 }
 
 export function renderDragNutrition(ctx) {
-  const { mainEl, state, esc, saveState, toast, getTodayMeals, getDayNutritionTotals, plateState } = ctx;
+  const { mainEl, modalRoot, state, esc, saveState, toast, openModal, closeModal, getTodayMeals, getDayNutritionTotals, plateState } = ctx;
   const targets = computeTargets(state.profile);
-  const allFoods = [...FOODS_DB, ...(state.customFoods || [])];
+  const allFoods = [...(state.customFoods || []), ...FOODS_DB];
   const parsed = parseQuickFoodInput(plateState.query || '');
   const searchTerm = (parsed?.query || plateState.query || '').trim();
-  const matches = matchLocalFoods(allFoods, searchTerm);
+  const stapleMatches = matchLocalFoods(allFoods, '');
 
   // Normalizar ítems previos (si existían con pct) a { food, qty, unit }
   plateState.items = (plateState.items || []).map((it) => {
@@ -1001,7 +1059,6 @@ export function renderDragNutrition(ctx) {
   const dayMeals = getTodayMeals();
   const dayTotals = getDayNutritionTotals(todayISO());
   const cookObj = COOK_TYPES.find((x) => x.id === plateState.cookId) || COOK_TYPES[1];
-  const srcBadge = formatSourceStatus(plateState);
 
   mainEl.innerHTML = `
     <div class="view-header">
@@ -1017,45 +1074,28 @@ export function renderDragNutrition(ctx) {
     </div>
 
     <section class="card stack" style="max-width:780px;margin:0 auto 16px">
-      <!-- Buscador con parser rápido ("2 huevos", "150 g pollo") + USDA con caché offline -->
-      <div class="row" style="gap:8px;flex-wrap:nowrap">
-        <input id="nutQuery" placeholder='Ej: "2 huevos" o "150 g pollo"' value="${esc(plateState.query)}" style="flex:1" autocomplete="off">
-        <button type="button" class="btn btn-sm btn-primary" id="nutUsdaBtn" style="min-height:44px">${plateState.offLoading ? '…' : 'USDA'}</button>
-        <button type="button" class="btn btn-sm btn-ghost" id="nutOffBtn" style="min-height:44px" title="Productos empacados (Open Food Facts)">OFF</button>
+      <!-- Buscador unificado: Local Seed + USDA (ES→EN) + OFF (ES/LatAm) + dropdown sobre teclado + código de barras -->
+      <div class="food-search-box" id="foodSearchBox">
+        <div class="row" style="gap:6px;flex-wrap:nowrap">
+          <div class="food-input-wrap" style="flex:1">
+            <input id="nutQuery" placeholder='Buscar: "mortadela", "queso llanero", "2 huevos"…' value="${esc(plateState.query)}" autocomplete="off" aria-label="Buscar alimento">
+            <button type="button" class="food-clear-x ${plateState.query ? '' : 'hidden'}" id="nutClearQ" aria-label="Limpiar búsqueda">${icon('x', 14)}</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-ghost icon-btn-head" id="nutBarcodeBtn" style="min-width:44px;min-height:44px" title="Escanear código de barras" aria-label="Escanear código de barras">${icon('barcode', 19)}</button>
+          <button type="button" class="btn btn-sm btn-primary icon-btn-head" id="nutSearchBtn" style="min-width:44px;min-height:44px" title="Buscar en USDA y Open Food Facts" aria-label="Buscar">${icon('search', 17)}</button>
+        </div>
+        <div id="foodDetectHint" class="small muted tabular" style="margin-top:4px">${parsed?.parsed ? `Detectado: <strong>${parsed.qty} ${esc(parsed.unit)}</strong> · ${esc(parsed.query)}` : ''}</div>
+        <div id="foodDropdownWrap"></div>
       </div>
-      ${parsed?.parsed ? `<div class="small muted tabular">Detectado: <strong>${parsed.qty} ${esc(parsed.unit)}</strong> · ${esc(parsed.query)} — toca un resultado abajo</div>` : ''}
 
-      <div class="drag-foods">
-        ${matches.map((fd) => `
+      <!-- Básicos de 1 toque (Local Seed offline-first) -->
+      <div class="drag-foods" id="stapleChips">
+        ${stapleMatches.map((fd) => `
           <button type="button" class="drag-food" draggable="true" data-drag-food="${esc(fd.id)}">
             <span>+ ${esc(fd.name)}</span>
           </button>
         `).join('')}
       </div>
-
-      ${(plateState.offResults.length || plateState.searchError || srcBadge) ? `
-        <div class="stack" style="gap:6px">
-          <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">
-            ${srcBadge ? `<span class="source-badge ${srcBadge.tone}">${esc(srcBadge.label)}</span>` : ''}
-            ${plateState.searchError ? `<span class="small muted">${esc(formatUsdaError(plateState.searchError, plateState.offResults.length))}</span>` : ''}
-          </div>
-          ${plateState.offResults.length ? `
-            <div class="drag-foods">
-              ${plateState.offResults.map((fd, i) => `
-                <div class="row" style="gap:2px;flex-wrap:nowrap">
-                  <button type="button" class="drag-food" data-off-pick="${i}">+ ${esc(fd.name)} <span class="tabular muted">(${fd.kcal})</span></button>
-                  ${renderInfoButton({
-                    title: fd.name,
-                    value: `${fd.kcal} kcal / 100 g`,
-                    inputs: [['Proteína', `${fd.p} g`], ['Carbos', `${fd.c} g`], ['Grasa', `${fd.g} g`], ['Fibra', `${fd.f} g`]],
-                    references: [{ title: fd.source === 'usda_fdc' ? `USDA FoodData Central (${fd.dataType || 'FDC'})` : 'Open Food Facts', code: fd.fdcId ? `FDC ${fd.fdcId}` : '', url: fd.sourceUrl || '' }]
-                  }, 'Ver fuente nutricional')}
-                </div>
-              `).join('')}
-            </div>
-          ` : ''}
-        </div>
-      ` : ''}
 
       <!-- Plato proporcional de 3 tercios reales -->
       <div class="plate-dropzone" id="plateDropzone">
@@ -1196,89 +1236,376 @@ export function renderDragNutrition(ctx) {
     renderDragNutrition(ctx);
   };
 
-  const runUsdaSearch = async () => {
-    const pNow = parseQuickFoodInput(plateState.query || '');
-    const term = (pNow?.query || plateState.query || '').trim();
-    if (term.length < 2) return toast('Escribe al menos 2 letras.');
-    plateState.offLoading = true;
-    plateState.searchError = null;
-    renderDragNutrition(ctx);
-    const res = await searchUSDAFoods(term, 8);
-    if (res.aborted) return;
-    plateState.offLoading = false;
-    plateState.usdaDemo = Boolean(res.usingDemoKey);
-    plateState.offResults = res.foods || [];
-    plateState.searchError = res.error || null;
-    plateState.searchSource = res.offline && res.cached
-      ? 'offline_cache'
-      : (res.cached ? 'usda_cache' : (res.foods?.length ? 'usda_live' : null));
-    if (!plateState.offResults.length && !res.error) {
-      toast('Sin resultados en USDA para esa búsqueda.');
-    }
-    renderDragNutrition(ctx);
+  // Sheet: + Crear alimento desde etiqueta nutricional
+  const openCreateFoodSheet = (initialName = '', barcode = '') => {
+    let baseMode = '100g';
+    let selCat = 'protein';
+    const drawSheet = () => {
+      openModal(`
+        <div class="stack" style="gap:10px">
+          <div class="row-between">
+            <strong>Crear alimento</strong>
+            <button type="button" class="btn btn-sm btn-ghost" id="cfClose">Cerrar</button>
+          </div>
+          <div class="grid-2" style="gap:8px">
+            <label class="field">Nombre<input id="cfName" value="${esc(initialName)}" placeholder="Ej: Queso artesanal"></label>
+            <label class="field">Marca (opcional)<input id="cfBrand" placeholder="Ej: Local / marca"></label>
+          </div>
+          <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+            <span class="small muted">Base de etiqueta:</span>
+            <button type="button" class="chip ${baseMode === '100g' ? 'active' : ''}" id="cfBase100">Por 100 g</button>
+            <button type="button" class="chip ${baseMode === 'serving' ? 'active' : ''}" id="cfBaseSrv">Por porción</button>
+          </div>
+          ${baseMode === 'serving' ? `<label class="field">Gramos / ml por porción<input id="cfSrvG" type="number" inputmode="decimal" value="100"></label>` : ''}
+          <div class="grid-2" style="gap:8px">
+            <label class="field">Calorías (kcal)<input id="cfKcal" type="number" inputmode="decimal" placeholder="0" class="tabular"></label>
+            <label class="field">Proteína (g)<input id="cfP" type="number" step="0.1" inputmode="decimal" placeholder="0" class="tabular"></label>
+            <label class="field">Carbohidratos (g)<input id="cfC" type="number" step="0.1" inputmode="decimal" placeholder="0" class="tabular"></label>
+            <label class="field">Grasa (g)<input id="cfG" type="number" step="0.1" inputmode="decimal" placeholder="0" class="tabular"></label>
+          </div>
+          <label class="field">Fibra (g, opcional)<input id="cfF" type="number" step="0.1" inputmode="decimal" placeholder="0" class="tabular"></label>
+          <div>
+            <div class="small muted" style="margin-bottom:5px">Tercio / categoría</div>
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              ${[['protein', 'Proteína'], ['carb', 'Carbos'], ['veg', 'Vegetales'], ['extra', 'Extra']].map(([k, lbl]) => `
+                <button type="button" class="chip ${selCat === k ? 'active' : ''}" data-cf-cat="${k}">${lbl}</button>
+              `).join('')}
+            </div>
+          </div>
+          ${barcode ? `<div class="small muted tabular">Código: ${esc(barcode)}</div>` : ''}
+          <button type="button" class="btn btn-primary" id="cfSaveBtn" style="min-height:46px">Guardar y añadir al plato</button>
+        </div>
+      `);
+      document.getElementById('cfClose')?.addEventListener('click', closeModal);
+      document.getElementById('cfBase100')?.addEventListener('click', () => { baseMode = '100g'; drawSheet(); });
+      document.getElementById('cfBaseSrv')?.addEventListener('click', () => { baseMode = 'serving'; drawSheet(); });
+      modalRoot.querySelectorAll('[data-cf-cat]').forEach((b) => b.addEventListener('click', () => {
+        selCat = b.dataset.cfCat;
+        modalRoot.querySelectorAll('[data-cf-cat]').forEach((x) => x.classList.toggle('active', x.dataset.cfCat === selCat));
+      }));
+      document.getElementById('cfSaveBtn')?.addEventListener('click', async () => {
+        const name = (document.getElementById('cfName')?.value || '').trim();
+        if (!name) return toast('Escribe un nombre para el alimento.');
+        const brand = (document.getElementById('cfBrand')?.value || '').trim();
+        const srvG = baseMode === 'serving' ? Math.max(1, Number(document.getElementById('cfSrvG')?.value) || 100) : 100;
+        const mult = 100 / srvG;
+        const rawK = Math.max(0, Number(document.getElementById('cfKcal')?.value) || 0);
+        const rawP = Math.max(0, Number(document.getElementById('cfP')?.value) || 0);
+        const rawC = Math.max(0, Number(document.getElementById('cfC')?.value) || 0);
+        const rawG = Math.max(0, Number(document.getElementById('cfG')?.value) || 0);
+        const rawF = Math.max(0, Number(document.getElementById('cfF')?.value) || 0);
+        const kcal100 = Math.round((rawK || (rawP * 4 + rawC * 4 + rawG * 9)) * mult);
+        const food = {
+          id: `custom_${Date.now().toString(36)}`,
+          code: barcode || '',
+          brand,
+          name: brand ? `${name} · ${brand}` : name,
+          aliases: [name.toLowerCase()],
+          cat: selCat,
+          thirdG: baseMode === 'serving' ? Math.round(srvG) : 100,
+          unitG: baseMode === 'serving' ? Math.round(srvG) : 100,
+          kcal: kcal100,
+          p: Math.round(rawP * mult * 10) / 10,
+          c: Math.round(rawC * mult * 10) / 10,
+          g: Math.round(rawG * mult * 10) / 10,
+          f: Math.round(rawF * mult * 10) / 10,
+          unit: '100 g',
+          source: 'custom',
+          sourceRef: 'Alimento propio (etiqueta nutricional)'
+        };
+        if (!Array.isArray(state.customFoods)) state.customFoods = [];
+        state.customFoods.unshift(food);
+        plateState.query = '';
+        plateState.offResults = [];
+        plateState.remoteLoading = false;
+        await saveState();
+        closeModal();
+        toast(`Guardado: ${food.name}`);
+        addFoodToPlate(food, baseMode === 'serving' ? 1 : null, baseMode === 'serving' ? 'u' : null);
+      });
+    };
+    drawSheet();
   };
 
-  // Search input
-  document.getElementById('nutQuery')?.addEventListener('input', (e) => {
-    plateState.query = e.target.value;
-    const caret = e.target.selectionStart;
-    renderDragNutrition(ctx);
-    const inp = document.getElementById('nutQuery');
-    inp?.focus(); inp?.setSelectionRange(caret, caret);
-  });
-  document.getElementById('nutQuery')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); runUsdaSearch(); }
-  });
-  document.getElementById('nutUsdaBtn')?.addEventListener('click', runUsdaSearch);
+  // Sheet: Escáner de código de barras (BarcodeDetector nativo + fallback manual EAN/UPC)
+  const openBarcodeSheet = async () => {
+    stopBarcodeScanner();
+    const canCam = Boolean('BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia);
+    openModal(`
+      <div class="stack" style="gap:10px">
+        <div class="row-between">
+          <strong>Código de barras</strong>
+          <button type="button" class="btn btn-sm btn-ghost" id="bcClose">Cerrar</button>
+        </div>
+        ${canCam ? `
+          <div class="barcode-box">
+            <video id="bcVideo" playsinline muted autoplay></video>
+            <div class="barcode-frame" aria-hidden="true"></div>
+          </div>
+        ` : `<div class="small muted">Escáner de cámara no disponible en este navegador. Ingresa el código abajo.</div>`}
+        <div class="row" style="gap:8px;flex-wrap:nowrap">
+          <input id="bcManualInp" inputmode="numeric" placeholder="Ej: 7591002001234" style="flex:1" class="tabular">
+          <button type="button" class="btn btn-primary" id="bcLookupBtn" style="min-height:44px">Buscar</button>
+        </div>
+        <div id="bcStatus" class="small muted" style="min-height:18px"></div>
+      </div>
+    `);
 
-  // Open Food Facts search (fallback regional)
-  document.getElementById('nutOffBtn')?.addEventListener('click', async () => {
+    const finishAndClose = () => { stopBarcodeScanner(); closeModal(); };
+    document.getElementById('bcClose')?.addEventListener('click', finishAndClose);
+    document.getElementById('modalBackdrop')?.addEventListener('click', (ev) => { if (ev.target.id === 'modalBackdrop') stopBarcodeScanner(); });
+
+    const handleCode = async (rawCode) => {
+      const code = String(rawCode || '').replace(/[^0-9]/g, '');
+      const st = document.getElementById('bcStatus');
+      if (code.length < 8) { if (st) st.textContent = 'Ingresa un código EAN/UPC válido (8–14 dígitos).'; return; }
+      stopBarcodeScanner();
+      if (st) st.textContent = `Buscando ${code} en Open Food Facts…`;
+      const res = await lookupBarcodeOFF(code);
+      if (res.found && res.food) {
+        if (!state.customFoods.some((x) => x.id === res.food.id)) {
+          state.customFoods.unshift(res.food);
+          await saveState();
+        }
+        closeModal();
+        toast(`Encontrado: ${res.food.name}`);
+        addFoodToPlate(res.food);
+      } else {
+        if (st) {
+          st.innerHTML = res.offline
+            ? 'Sin conexión para consultar este código.'
+            : `No encontrado (${esc(code)}). <button type="button" class="btn btn-sm btn-ghost" id="bcCreateBtn">+ Crear alimento</button>`;
+          document.getElementById('bcCreateBtn')?.addEventListener('click', () => openCreateFoodSheet('', code));
+        }
+      }
+    };
+
+    document.getElementById('bcLookupBtn')?.addEventListener('click', () => handleCode(document.getElementById('bcManualInp')?.value));
+    document.getElementById('bcManualInp')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') handleCode(e.target.value); });
+
+    if (canCam) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        activeBarcodeStream = stream;
+        const vid = document.getElementById('bcVideo');
+        if (!vid) { stopBarcodeScanner(); return; }
+        vid.srcObject = stream;
+        const detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+        const scanLoop = async () => {
+          if (!activeBarcodeStream || document.hidden) return;
+          try {
+            const codes = await detector.detect(vid);
+            if (codes?.length && codes[0].rawValue) {
+              await handleCode(codes[0].rawValue);
+              return;
+            }
+          } catch {}
+          activeBarcodeRaf = requestAnimationFrame(scanLoop);
+        };
+        activeBarcodeRaf = requestAnimationFrame(scanLoop);
+      } catch {
+        const st = document.getElementById('bcStatus');
+        if (st) st.textContent = 'No se pudo acceder a la cámara. Escribe el código manualmente.';
+      }
+    }
+  };
+
+  // ==================== Dropdown unificado (Local + USDA ES→EN + OFF ES/LatAm) sin perder foco ====================
+  let lastDropdownItems = [];
+  const paintDropdown = (forceOpen = false) => {
+    const wrap = document.getElementById('foodDropdownWrap');
+    if (!wrap) return;
+    const raw = (plateState.query || '').trim();
+    const pNow = parseQuickFoodInput(raw);
+    const term = (pNow?.query || raw).trim();
+    const hintEl = document.getElementById('foodDetectHint');
+    if (hintEl) hintEl.innerHTML = pNow?.parsed ? `Detectado: <strong>${pNow.qty} ${esc(pNow.unit)}</strong> · ${esc(pNow.query)}` : '';
+    document.getElementById('nutClearQ')?.classList.toggle('hidden', !raw);
+
+    if (term.length < 2 && !forceOpen) {
+      wrap.innerHTML = '';
+      lastDropdownItems = [];
+      return;
+    }
+
+    const localHits = matchLocalFoods(allFoods, term);
+    const remoteHits = Array.isArray(plateState.offResults) ? plateState.offResults : [];
+    const seen = new Set();
+    const merged = [];
+    for (const fd of [...localHits, ...remoteHits]) {
+      const k = stripAccents(fd.name).slice(0, 42);
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      merged.push(fd);
+    }
+    lastDropdownItems = merged.slice(0, 14);
+    const srcStatus = formatSourceStatus(plateState);
+    const errText = formatUsdaError(plateState.searchError, remoteHits.length);
+
+    wrap.innerHTML = `
+      <div class="food-dropdown" role="listbox" aria-label="Resultados de alimentos">
+        ${(plateState.remoteLoading || srcStatus || errText) ? `
+          <div class="food-dd-status">
+            ${plateState.remoteLoading ? '<span class="dd-spinner" aria-hidden="true"></span><span>Buscando en USDA y Open Food Facts…</span>' : ''}
+            ${!plateState.remoteLoading && srcStatus ? `<span class="source-badge ${srcStatus.tone}">${esc(srcStatus.label)}</span>` : ''}
+            ${!plateState.remoteLoading && errText ? `<span class="small muted">${esc(errText)}</span>` : ''}
+          </div>
+        ` : ''}
+        ${lastDropdownItems.length ? lastDropdownItems.map((fd, i) => {
+          const b = foodSourceBadge(fd);
+          return `
+            <div class="food-dd-row" role="option">
+              <button type="button" class="food-dd-pick" data-dd-pick="${i}">
+                <div class="food-dd-top">
+                  <strong>${esc(fd.name)}</strong>
+                  <span class="food-dd-badge ${b.tone}">${esc(b.label)}</span>
+                </div>
+                <div class="small muted tabular">${fd.kcal} kcal · P ${fd.p}g · C ${fd.c}g · G ${fd.g}g / 100g</div>
+              </button>
+              ${renderInfoButton({
+                title: fd.name,
+                value: `${fd.kcal} kcal / 100 g`,
+                inputs: [['Proteína', `${fd.p} g`], ['Carbos', `${fd.c} g`], ['Grasa', `${fd.g} g`], ['Fibra', `${fd.f} g`]],
+                references: [{ title: fd.sourceRef || (fd.source === 'usda_fdc' ? 'USDA FoodData Central' : fd.source === 'open_food_facts' ? 'Open Food Facts' : 'Base local'), code: fd.fdcId ? `FDC ${fd.fdcId}` : (fd.code || ''), url: fd.sourceUrl || '' }]
+              }, 'Ver fuente nutricional')}
+            </div>
+          `;
+        }).join('') : (!plateState.remoteLoading ? `<div class="small muted" style="padding:10px 12px">Sin coincidencias para "${esc(term)}".</div>` : '')}
+        <button type="button" class="food-dd-create" id="ddCreateFoodBtn">
+          ${icon('plus', 15)} <span>Crear "${esc(term || 'alimento')}"</span>
+        </button>
+      </div>
+    `;
+
+    wrap.querySelectorAll('[data-dd-pick]').forEach((btn) => btn.addEventListener('click', async () => {
+      const f = lastDropdownItems[Number(btn.dataset.ddPick)];
+      if (!f) return;
+      if (f.source === 'usda_fdc' || f.source === 'open_food_facts') {
+        if (!state.customFoods.some((x) => x.id === f.id)) {
+          state.customFoods.unshift(f);
+          await saveState();
+        }
+      }
+      const pUse = parseQuickFoodInput(plateState.query || '');
+      const usedParsed = Boolean(pUse?.parsed);
+      plateState.query = '';
+      plateState.offResults = [];
+      plateState.remoteLoading = false;
+      plateState.searchError = null;
+      wrap.innerHTML = '';
+      addFoodToPlate(f, usedParsed ? pUse.qty : null, usedParsed ? pUse.unit : null);
+      if (usedParsed) toast(`Añadido: ${pUse.qty} ${pUse.unit} ${f.name}`);
+      if (f.source === 'usda_fdc' && f.fdcId && (!f.portions || !f.portions.length)) {
+        getUSDAFoodDetail(f.fdcId).then((detail) => {
+          if (!detail) return;
+          if (detail.unitG) f.unitG = detail.unitG;
+          f.portions = detail.portions || f.portions;
+          const ti = plateState.items.find((it) => it.food.id === f.id);
+          if (ti) {
+            ti.food = { ...ti.food, unitG: f.unitG, portions: f.portions };
+            saveState({ sync: false });
+            if (document.getElementById('plateDropzone')) renderDragNutrition(ctx);
+          }
+        }).catch(() => {});
+      }
+    }));
+    document.getElementById('ddCreateFoodBtn')?.addEventListener('click', () => openCreateFoodSheet(term));
+  };
+
+  const runCombinedSearch = async () => {
     const pNow = parseQuickFoodInput(plateState.query || '');
     const term = (pNow?.query || plateState.query || '').trim();
     if (term.length < 2) return toast('Escribe al menos 2 letras.');
-    plateState.offLoading = true;
+    const seq = ++nutSearchSeq;
+    plateState.remoteLoading = true;
     plateState.searchError = null;
-    renderDragNutrition(ctx);
-    try {
-      plateState.usdaDemo = false;
-      plateState.offResults = await searchOpenFoodFacts(term);
-      plateState.searchSource = plateState.offResults.length ? 'off' : null;
-      if (!plateState.offResults.length) toast('Sin resultados en Open Food Facts.');
-    } catch {
-      plateState.searchSource = null;
-      toast('Sin conexión con Open Food Facts.');
-    } finally {
-      plateState.offLoading = false;
-      renderDragNutrition(ctx);
+    paintDropdown(true);
+
+    const [usdaRes, offRes] = await Promise.allSettled([
+      searchUSDAFoods(term, 6),
+      searchOpenFoodFactsES(term, 6)
+    ]);
+    if (seq !== nutSearchSeq) return; // descartar respuesta obsoleta
+
+    const u = usdaRes.status === 'fulfilled' ? usdaRes.value : { foods: [], error: 'timeout' };
+    const o = offRes.status === 'fulfilled' ? offRes.value : { foods: [], error: 'timeout' };
+    if (u.aborted && o.aborted) return;
+
+    const uFoods = Array.isArray(u.foods) ? u.foods : [];
+    const oFoods = Array.isArray(o.foods) ? o.foods : [];
+    plateState.usdaDemo = Boolean(u.usingDemoKey);
+    plateState.offResults = [...uFoods, ...oFoods];
+    plateState.remoteLoading = false;
+    plateState.searchError = (!uFoods.length && !oFoods.length) ? (u.error || o.error || null) : null;
+    plateState.searchSource = (u.offline && u.cached) || (o.offline && o.cached)
+      ? 'offline_cache'
+      : (u.cached && uFoods.length ? 'usda_cache' : (uFoods.length ? 'usda_live' : (oFoods.length ? 'off' : null)));
+    paintDropdown(true);
+  };
+
+  // Search input (sin destruir foco ni re-renderizar el plato)
+  const qInp = document.getElementById('nutQuery');
+  qInp?.addEventListener('input', (e) => {
+    plateState.query = e.target.value;
+    plateState.offResults = [];
+    plateState.searchError = null;
+    plateState.searchSource = null;
+    const pNow = parseQuickFoodInput(plateState.query);
+    const term = (pNow?.query || plateState.query).trim();
+    clearTimeout(nutDebounceTimer);
+    if (term.length < 2) {
+      plateState.remoteLoading = false;
+      paintDropdown(false);
+      return;
+    }
+    plateState.remoteLoading = true;
+    paintDropdown(true);
+    nutDebounceTimer = setTimeout(() => runCombinedSearch(), 280);
+  });
+  qInp?.addEventListener('focus', () => {
+    if ((plateState.query || '').trim().length >= 2) paintDropdown(true);
+  });
+  qInp?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(nutDebounceTimer);
+      runCombinedSearch();
     }
   });
-
-  mainEl.querySelectorAll('[data-off-pick]').forEach((b) => b.addEventListener('click', async () => {
-    const f = plateState.offResults[Number(b.dataset.offPick)];
-    if (!f) return;
-    if (!state.customFoods.some((x) => x.id === f.id)) state.customFoods.unshift(f);
+  document.getElementById('nutClearQ')?.addEventListener('click', () => {
+    clearTimeout(nutDebounceTimer);
+    plateState.query = '';
     plateState.offResults = [];
-    await saveState();
-    const pNow = parseQuickFoodInput(plateState.query || '');
-    const usedParsed = Boolean(pNow?.parsed);
-    if (usedParsed) plateState.query = '';
-    addFoodToPlate(f, usedParsed ? pNow.qty : null, usedParsed ? pNow.unit : null);
-    if (usedParsed) toast(`Añadido: ${pNow.qty} ${pNow.unit} ${f.name}`);
-    // En segundo plano consulta /v1/food/{fdcId} para obtener porciones reales de USDA
-    if (f.source === 'usda_fdc' && f.fdcId && (!f.portions || !f.portions.length)) {
-      getUSDAFoodDetail(f.fdcId).then((detail) => {
-        if (!detail) return;
-        f.portions = detail.portions || f.portions;
-        if (detail.unitG) f.unitG = detail.unitG;
-        const targetItem = plateState.items.find((it) => it.food.id === f.id);
-        if (targetItem) {
-          targetItem.food = { ...targetItem.food, unitG: f.unitG, portions: f.portions };
-          saveState({ sync: false });
-          if (document.getElementById('plateDropzone')) renderDragNutrition(ctx);
-        }
-      }).catch(() => {});
+    plateState.remoteLoading = false;
+    plateState.searchError = null;
+    plateState.searchSource = null;
+    if (qInp) { qInp.value = ''; qInp.focus(); }
+    paintDropdown(false);
+  });
+  document.getElementById('nutSearchBtn')?.addEventListener('click', () => {
+    clearTimeout(nutDebounceTimer);
+    runCombinedSearch();
+  });
+  document.getElementById('nutBarcodeBtn')?.addEventListener('click', openBarcodeSheet);
+
+  // Cerrar dropdown al tocar fuera del buscador (sin acumular listeners entre renders)
+  if (nutDocClickHandler) document.removeEventListener('click', nutDocClickHandler);
+  nutDocClickHandler = (ev) => {
+    const box = document.getElementById('foodSearchBox');
+    if (!box) {
+      document.removeEventListener('click', nutDocClickHandler);
+      nutDocClickHandler = null;
+      return;
     }
-  }));
+    if (!box.contains(ev.target)) {
+      const wrap = document.getElementById('foodDropdownWrap');
+      if (wrap) wrap.innerHTML = '';
+    }
+  };
+  document.addEventListener('click', nutDocClickHandler);
+
+  // Si ya había texto buscado al re-renderizar, mantener el dropdown sincronizado
+  if ((plateState.query || '').trim().length >= 2) paintDropdown(true);
 
   // Click OR Drag onto plate
   const dropzone = document.getElementById('plateDropzone');
@@ -1368,7 +1695,8 @@ export function renderDragNutrition(ctx) {
   document.getElementById('sauceGSlider')?.addEventListener('change', () => renderDragNutrition(ctx));
 
   document.getElementById('clearDragPlate')?.addEventListener('click', () => {
-    plateState.items = []; plateState.oilMl = 0; plateState.sauceG = 0; plateState.offResults = []; plateState.searchError = null; plateState.searchSource = null; renderDragNutrition(ctx);
+    clearTimeout(nutDebounceTimer);
+    plateState.items = []; plateState.oilMl = 0; plateState.sauceG = 0; plateState.query = ''; plateState.offResults = []; plateState.remoteLoading = false; plateState.searchError = null; plateState.searchSource = null; renderDragNutrition(ctx);
   });
 
   document.getElementById('saveDragPlate')?.addEventListener('click', async () => {

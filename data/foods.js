@@ -1,5 +1,6 @@
-// Base offline de alimentos calibrada con valores de USDA FoodData Central (por 100 g comestibles/cocidos).
+// Base offline de alimentos calibrada con valores de USDA FoodData Central e INN Venezuela (por 100 g comestibles/cocidos).
 // thirdG = peso aproximado de 1/3 de plato estándar (o porción habitual para snacks/extras) para registrar sin báscula.
+import { LATAM_FOODS } from './foods-latam.js';
 
 export const COOKING_METHODS = [
   { id: 'raw',      name: 'Crudo / Hervido / Vapor', kcal: 0,   p: 0, g: 0,   c: 0,  note: 'Sin grasa añadida' },
@@ -19,7 +20,7 @@ export const PORTION_OPTIONS = [
 ];
 
 // Valores por 100g: { kcal, p (proteína), c (carbos), g (grasa), f (fibra) }
-export const FOODS_DB = [
+const CORE_FOODS_DB = [
   // PROTEÍNAS
   { id: 'chicken_breast', name: 'Pechuga de pollo',          cat: 'protein', thirdG: 140, kcal: 165, p: 31.0, c: 0,    g: 3.6,  f: 0,   unit: '140 g (≈ 1 filete)' },
   { id: 'chicken_thigh',  name: 'Muslo de pollo sin piel',   cat: 'protein', thirdG: 140, kcal: 179, p: 24.8, c: 0,    g: 8.2,  f: 0,   unit: '140 g' },
@@ -76,3 +77,16 @@ export const FOODS_DB = [
   { id: 'milk_skim',      name: 'Leche descremada (1 vaso)', cat: 'extra',   thirdG: 240, kcal: 34,  p: 3.4,  c: 5.0,  g: 0.1,  f: 0,   unit: '240 ml' },
   { id: 'black_coffee',   name: 'Café negro ("Damn fine")',  cat: 'extra',   thirdG: 240, kcal: 2,   p: 0.1,  c: 0,    g: 0,    f: 0,   unit: '1 taza' }
 ];
+
+const seenIds = new Set();
+export const FOODS_DB = [...CORE_FOODS_DB, ...LATAM_FOODS]
+  .filter((item) => {
+    if (!item?.id || seenIds.has(item.id)) return false;
+    seenIds.add(item.id);
+    return true;
+  })
+  .map((item) => ({
+    ...item,
+    source: item.source || 'usda_ref',
+    sourceRef: item.sourceRef || 'USDA FoodData Central (SR Legacy)'
+  }));

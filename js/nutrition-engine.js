@@ -2,7 +2,7 @@
 // USDA FoodData Central (/api/nutrition-fdc) y fallback regional etiquetado Open Food Facts.
 import { COOKING_METHODS, PORTION_OPTIONS } from '../data/foods.js';
 import { computeClinicalTargets } from './clinical-calc.js';
-import { searchUSDAFoods, getUSDAFoodDetail } from './evidence/provider.js';
+import { searchUSDAFoods, getUSDAFoodDetail, searchOpenFoodFactsES, lookupBarcodeOFF } from './evidence/provider.js';
 
 export function computeTargets(profile) {
   return computeClinicalTargets(profile);
@@ -103,7 +103,7 @@ export function evaluateDayAdvice(dayTotals, targets, goal) {
   return tips;
 }
 
-export { searchUSDAFoods, getUSDAFoodDetail };
+export { searchUSDAFoods, getUSDAFoodDetail, searchOpenFoodFactsES, lookupBarcodeOFF };
 
 export async function searchOpenFoodFacts(query) {
   const q = String(query || '').trim();
