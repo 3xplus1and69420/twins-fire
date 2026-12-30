@@ -57,9 +57,9 @@ function pickNutrient(arr, ids, nameMatch) {
 
 function classifyCat(p, c, g, fib, desc = '') {
   const d = String(desc || '').toLowerCase();
-  if (/oil|butter|mayonnaise|lard|cream/.test(d)) return 'extra';
+  if (/\b(oil|butter|mayonnaise|lard|cream)\b/.test(d)) return 'extra';
   if (p >= 10 && p >= c * 0.45) return 'protein';
-  if (/lettuce|broccoli|spinach|tomato|cucumber|salad|vegetable|carrot|pepper|zucchini|onion/.test(d)) return 'veg';
+  if (/\b(lettuce|broccoli|spinach|tomato|cucumber|salad|vegetable|carrot|pepper|zucchini|onion)\b/.test(d)) return 'veg';
   if (fib >= 2.2 && (p * 4 + c * 4 + g * 9) <= 85) return 'veg';
   if (c >= 12) return 'carb';
   return p >= 6 ? 'protein' : 'extra';
