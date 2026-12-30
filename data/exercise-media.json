@@ -1,0 +1,261 @@
+{
+    "baseCdn":  "https://cdn.jsdelivr.net/gh/JahelCuadrado/ExerciseGymGifsDB@main/",
+    "exercises":  {
+                      "Barbell_Bench_Press_-_Medium_Grip":  {
+                                                                "gif":  "pectorals/barbell-bench-press.gif",
+                                                                "uni":  false
+                                                            },
+                      "Dumbbell_Bench_Press":  {
+                                                   "gif":  "pectorals/dumbbell-bench-press.gif",
+                                                   "uni":  false
+                                               },
+                      "Incline_Dumbbell_Press":  {
+                                                     "gif":  "pectorals/dumbbell-incline-bench-press.gif",
+                                                     "uni":  false
+                                                 },
+                      "Machine_Bench_Press":  {
+                                                  "gif":  "pectorals/lever-chest-press.gif",
+                                                  "uni":  false
+                                              },
+                      "Leverage_Incline_Chest_Press":  {
+                                                           "gif":  "pectorals/lever-incline-chest-press.gif",
+                                                           "uni":  false
+                                                       },
+                      "Butterfly":  {
+                                        "gif":  "pectorals/lever-seated-fly.gif",
+                                        "uni":  false
+                                    },
+                      "Cable_Crossover":  {
+                                              "gif":  "pectorals/cable-middle-fly.gif",
+                                              "uni":  false
+                                          },
+                      "Pushups":  {
+                                      "gif":  "pectorals/push-up.gif",
+                                      "uni":  false
+                                  },
+                      "Dips_-_Chest_Version":  {
+                                                   "gif":  "pectorals/chest-dip.gif",
+                                                   "uni":  false
+                                               },
+                      "Incline_Push-Up":  {
+                                              "gif":  "pectorals/incline-push-up.gif",
+                                              "uni":  false
+                                          },
+                      "Wide-Grip_Lat_Pulldown":  {
+                                                     "gif":  "lats/cable-lat-pulldown-full-range-of-motion.gif",
+                                                     "uni":  false
+                                                 },
+                      "Seated_Cable_Rows":  {
+                                                "gif":  "upper-back/cable-low-seated-row.gif",
+                                                "uni":  false
+                                            },
+                      "Leverage_Iso_Row":  {
+                                               "gif":  "upper-back/lever-narrow-grip-seated-row.gif",
+                                               "uni":  true
+                                           },
+                      "Bent_Over_Barbell_Row":  {
+                                                    "gif":  "upper-back/barbell-bent-over-row.gif",
+                                                    "uni":  false
+                                                },
+                      "One-Arm_Dumbbell_Row":  {
+                                                   "gif":  "upper-back/dumbbell-one-arm-bent-over-row.gif",
+                                                   "uni":  true
+                                               },
+                      "Dumbbell_Incline_Row":  {
+                                                   "gif":  "upper-back/dumbbell-incline-row.gif",
+                                                   "uni":  false
+                                               },
+                      "Pullups":  {
+                                      "gif":  "lats/pull-up.gif",
+                                      "uni":  false
+                                  },
+                      "Chin-Up":  {
+                                      "gif":  "lats/chin-up.gif",
+                                      "uni":  false
+                                  },
+                      "Inverted_Row":  {
+                                           "gif":  "upper-back/inverted-row.gif",
+                                           "uni":  false
+                                       },
+                      "Face_Pull":  {
+                                        "gif":  "delts/cable-rear-delt-row-with-rope.gif",
+                                        "uni":  false
+                                    },
+                      "Barbell_Shoulder_Press":  {
+                                                     "gif":  "delts/barbell-seated-overhead-press.gif",
+                                                     "uni":  false
+                                                 },
+                      "Dumbbell_Shoulder_Press":  {
+                                                      "gif":  "delts/dumbbell-seated-shoulder-press.gif",
+                                                      "uni":  true
+                                                  },
+                      "Machine_Shoulder_Military_Press":  {
+                                                              "gif":  "delts/lever-shoulder-press.gif",
+                                                              "uni":  true
+                                                          },
+                      "Side_Lateral_Raise":  {
+                                                 "gif":  "delts/dumbbell-lateral-raise.gif",
+                                                 "uni":  true
+                                             },
+                      "Cable_Seated_Lateral_Raise":  {
+                                                         "gif":  "delts/cable-lateral-raise.gif",
+                                                         "uni":  true
+                                                     },
+                      "Handstand_Push-Ups":  {
+                                                 "gif":  "triceps/handstand-push-up.gif",
+                                                 "uni":  false
+                                             },
+                      "Barbell_Curl":  {
+                                           "gif":  "biceps/barbell-curl.gif",
+                                           "uni":  false
+                                       },
+                      "EZ-Bar_Curl":  {
+                                          "gif":  "biceps/ez-barbell-close-grip-curl.gif",
+                                          "uni":  false
+                                      },
+                      "Dumbbell_Bicep_Curl":  {
+                                                  "gif":  "biceps/dumbbell-seated-bicep-curl.gif",
+                                                  "uni":  true
+                                              },
+                      "Hammer_Curls":  {
+                                           "gif":  "biceps/dumbbell-alternate-seated-hammer-curl.gif",
+                                           "uni":  true
+                                       },
+                      "Cable_Hammer_Curls_-_Rope_Attachment":  {
+                                                                   "gif":  "biceps/cable-hammer-curl-with-rope.gif",
+                                                                   "uni":  false
+                                                               },
+                      "Triceps_Pushdown":  {
+                                               "gif":  "triceps/cable-pushdown.gif",
+                                               "uni":  false
+                                           },
+                      "Lying_Triceps_Press":  {
+                                                  "gif":  "triceps/barbell-lying-triceps-extension-skull-crusher.gif",
+                                                  "uni":  false
+                                              },
+                      "Dumbbell_One-Arm_Triceps_Extension":  {
+                                                                 "gif":  "triceps/dumbbell-one-arm-triceps-extension-on-bench.gif",
+                                                                 "uni":  true
+                                                             },
+                      "Bench_Dips":  {
+                                         "gif":  "triceps/weighted-three-bench-dips.gif",
+                                         "uni":  false
+                                     },
+                      "Push-Ups_-_Close_Triceps_Position":  {
+                                                                "gif":  "triceps/close-grip-push-up.gif",
+                                                                "uni":  false
+                                                            },
+                      "Barbell_Full_Squat":  {
+                                                 "gif":  "glutes/barbell-full-squat.gif",
+                                                 "uni":  false
+                                             },
+                      "Goblet_Squat":  {
+                                           "gif":  "quads/dumbbell-goblet-squat.gif",
+                                           "uni":  false
+                                       },
+                      "Dumbbell_Lunges":  {
+                                              "gif":  "glutes/dumbbell-lunge.gif",
+                                              "uni":  true
+                                          },
+                      "Leg_Press":  {
+                                        "gif":  "glutes/smith-leg-press.gif",
+                                        "uni":  true
+                                    },
+                      "Leg_Extensions":  {
+                                             "gif":  "quads/lever-leg-extension.gif",
+                                             "uni":  true
+                                         },
+                      "Bodyweight_Squat":  {
+                                               "gif":  "glutes/bodyweight-drop-jump-squat.gif",
+                                               "uni":  false
+                                           },
+                      "Bodyweight_Walking_Lunge":  {
+                                                       "gif":  "glutes/walking-lunge.gif",
+                                                       "uni":  true
+                                                   },
+                      "Barbell_Deadlift":  {
+                                               "gif":  "glutes/barbell-deadlift.gif",
+                                               "uni":  false
+                                           },
+                      "Romanian_Deadlift":  {
+                                                "gif":  "glutes/barbell-romanian-deadlift.gif",
+                                                "uni":  false
+                                            },
+                      "Stiff-Legged_Dumbbell_Deadlift":  {
+                                                             "gif":  "glutes/dumbbell-stiff-leg-deadlift.gif",
+                                                             "uni":  false
+                                                         },
+                      "Barbell_Hip_Thrust":  {
+                                                 "gif":  "glutes/barbell-glute-bridge.gif",
+                                                 "uni":  false
+                                             },
+                      "Lying_Leg_Curls":  {
+                                              "gif":  "hamstrings/lever-lying-leg-curl.gif",
+                                              "uni":  true
+                                          },
+                      "Seated_Leg_Curl":  {
+                                              "gif":  "hamstrings/lever-seated-leg-curl.gif",
+                                              "uni":  true
+                                          },
+                      "Butt_Lift_Bridge":  {
+                                               "gif":  "glutes/glute-bridge-two-legs-on-bench-male.gif",
+                                               "uni":  false
+                                           },
+                      "Standing_Calf_Raises":  {
+                                                   "gif":  "calves/cable-standing-calf-raise.gif",
+                                                   "uni":  true
+                                               },
+                      "Standing_Dumbbell_Calf_Raise":  {
+                                                           "gif":  "calves/dumbbell-standing-calf-raise.gif",
+                                                           "uni":  true
+                                                       },
+                      "Plank":  {
+                                    "gif":  "abs/power-point-plank.gif",
+                                    "uni":  false
+                                },
+                      "Hanging_Leg_Raise":  {
+                                                "gif":  "abs/hanging-leg-raise.gif",
+                                                "uni":  false
+                                            },
+                      "Cable_Crunch":  {
+                                           "gif":  "abs/cable-kneeling-crunch.gif",
+                                           "uni":  false
+                                       },
+                      "Dead_Bug":  {
+                                       "gif":  "abs/dead-bug.gif",
+                                       "uni":  false
+                                   },
+                      "Ab_Crunch_Machine":  {
+                                                "gif":  "abs/lever-seated-crunch.gif",
+                                                "uni":  false
+                                            },
+                      "Walking_Treadmill":  {
+                                                "gif":  "cardio/walking-on-incline-treadmill.gif",
+                                                "uni":  false
+                                            },
+                      "Jogging_Treadmill":  {
+                                                "gif":  "cardio/run-equipment.gif",
+                                                "uni":  false
+                                            },
+                      "Bicycling_Stationary":  {
+                                                   "gif":  "cardio/stationary-bike-run-v-3.gif",
+                                                   "uni":  false
+                                               },
+                      "Rowing_Stationary":  {
+                                                "gif":  "triceps/ski-ergometer.gif",
+                                                "uni":  false
+                                            },
+                      "Rope_Jumping":  {
+                                           "gif":  "cardio/jump-rope.gif",
+                                           "uni":  false
+                                       },
+                      "Elliptical_Trainer":  {
+                                                 "gif":  "cardio/walk-elliptical-cross-trainer.gif",
+                                                 "uni":  false
+                                             },
+                      "Jumping_Jacks":  {
+                                            "gif":  "cardio/jack-jump-male.gif",
+                                            "uni":  false
+                                        }
+                  }
+}

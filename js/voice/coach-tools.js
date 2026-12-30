@@ -1,6 +1,6 @@
 // Esquemas JSON exactos de las 4 herramientas del Coach TwinFire + handlers locales
 import { CURATED_EXERCISES } from '../../data/exercises-es.js';
-import { searchEvidenceBase } from './evidence-rag.js';
+import { EvidenceProvider } from '../evidence/provider.js';
 import { generateRoutine } from '../routine-engine.js';
 import { computeTargets } from '../nutrition-engine.js';
 import { todayDayIndex, todayISO } from '../db.js';
@@ -25,6 +25,10 @@ export const COACH_TOOL_DECLARATIONS = [
           type: 'STRING',
           enum: ['none', 'hta', 'diabetes', 'dyslipidemia', 'thyroid', 'asthma', 'cardiac', 'hernia', 'arthritis'],
           description: 'Filtra por condición clínica si el usuario mencionó una.'
+        },
+        include_live_pubmed: {
+          type: 'BOOLEAN',
+          description: 'Si true y hay red, consulta también PubMed en vivo vía /api/pubmed.'
         }
       },
       required: ['query']
@@ -72,7 +76,7 @@ export const COACH_TOOL_DECLARATIONS = [
             properties: {
               action: {
                 type: 'STRING',
-                enum: ['replace', 'remove', 'add', 'adjust_sets_reps', 'adjust_rest', 'cap_duration']
+                enum: ['replace', 'remove', 'add', 'adjust_sets_reps', 'adjust_rest', 'cap_duration', 'toggle_unilateral']
               },
               target_exercise_id: { type: 'STRING' },
               new_exercise_id: { type: 'STRING' },
@@ -106,6 +110,8 @@ export const COACH_TOOL_DECLARATIONS = [
           type: 'STRING',
           enum: ['reps-load', 'time-hold', 'interval-rounds', 'note_only']
         },
+        laterality: { type: 'STRING', enum: ['bilateral', 'unilateral'] },
+        side: { type: 'STRING', enum: ['both', 'L', 'R'] },
         weight: { type: 'NUMBER' },
         unit: { type: 'STRING', enum: ['kg', 'lb'] },
         reps: { type: 'INTEGER' },
@@ -137,7 +143,7 @@ export function resolveExerciseByNameOrId(q) {
 export function createToolHandlers(bridge) {
   return {
     async search_evidence_base(args = {}) {
-      return await searchEvidenceBase(args);
+      return await EvidenceProvider.search(args);
     },
 
     async get_user_training_context(args = {}) {
@@ -262,6 +268,9 @@ export function applyWorkoutProposal(state, proposal) {
     } else if (ch.action === 'adjust_rest' && ch.target_exercise_id && ch.rest_sec) {
       const ex = day.exercises.find((e) => e.id === ch.target_exercise_id);
       if (ex) ex.rest = Math.max(30, Math.min(240, Number(ch.rest_sec)));
+    } else if (ch.action === 'toggle_unilateral' && ch.target_exercise_id) {
+      const ex = day.exercises.find((e) => e.id === ch.target_exercise_id);
+      if (ex) ex.laterality = ex.laterality === 'unilateral' ? 'bilateral' : 'unilateral';
     } else if (ch.action === 'cap_duration' && ch.max_minutes) {
       const maxMin = Math.max(15, Math.min(90, Number(ch.max_minutes)));
       day.plannedMinutes = maxMin;

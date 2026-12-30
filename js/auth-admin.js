@@ -40,9 +40,51 @@ function bindInviteMask(inp) {
 }
 
 export function renderAuthGate({
-  root, esc, mode, setMode, pendingCode, onLogin, onSignup, busy, errorMsg
+  root, esc, mode, setMode, pendingCode, codeAuthEnabled = false, onCodeLogin, onLogin, onSignup, busy, errorMsg
 }) {
   root.classList.remove('hidden');
+  if (codeAuthEnabled) {
+    root.innerHTML = `
+      <div class="auth-card" role="region" aria-label="Acceso a Twins Fire con código">
+        <div class="auth-brand">
+          <img src="./assets/logo.svg" alt="Twins Fire">
+          <div>
+            <div class="brand-title" style="font-size:24px">TWINS FIRE</div>
+            <div class="small muted">Acceso privado solo con código</div>
+          </div>
+        </div>
+
+        <form id="codeAuthForm" class="stack" style="gap:12px" novalidate>
+          <label class="field">Tu código personal
+            <input id="authCode" type="text" class="mono" maxlength="12" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:0.08em;font-size:17px;text-align:center" placeholder="TF-XXXX-XXXX" value="${esc(formatInviteCode(pendingCode || ''))}" autocomplete="off" required>
+            <span class="small dim" style="text-transform:none;letter-spacing:0;margin-top:2px">Escribe corrido; los guiones se añaden solos. Tu sesión queda guardada.</span>
+          </label>
+          <label class="field">Alias (solo la primera vez)
+            <input id="authAlias" type="text" maxlength="40" autocomplete="nickname" placeholder="Ej. Cooper">
+          </label>
+
+          ${errorMsg ? `<div class="auth-error" role="alert">${esc(errorMsg)}</div>` : ''}
+
+          <button type="submit" class="btn btn-primary" style="width:100%;min-height:46px" ${busy ? 'disabled' : ''}>
+            ${busy ? 'Verificando…' : 'Entrar con mi código'}
+          </button>
+        </form>
+
+        <p class="small dim" style="margin:0;text-align:center">
+          Sin correos ni contraseñas. Usa el mismo código en PC y Android para recuperar tus rutinas e historial.
+        </p>
+      </div>
+    `;
+    bindInviteMask(root.querySelector('#authCode'));
+    root.querySelector('#codeAuthForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = normalizeInviteOnSubmit(root.querySelector('#authCode')?.value || '');
+      const alias = root.querySelector('#authAlias')?.value.trim() || '';
+      onCodeLogin?.({ code, alias });
+    });
+    return;
+  }
+
   root.innerHTML = `
     <div class="auth-card" role="region" aria-label="Acceso a Twins Fire">
       <div class="auth-brand">

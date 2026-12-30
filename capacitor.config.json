@@ -1,0 +1,18 @@
+{
+  "appId": "app.twinsfire.gym",
+  "appName": "Twins Fire",
+  "webDir": "www",
+  "backgroundColor": "#191919",
+  "android": {
+    "backgroundColor": "#191919",
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0,
+      "backgroundColor": "#191919",
+      "showSpinner": false
+    }
+  }
+}

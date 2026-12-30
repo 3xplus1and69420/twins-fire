@@ -1,13 +1,13 @@
 // Vistas minimalistas v2: Hoy limpio, Rutina (Presets + Texto + Voz guiada), Fatiga autoreportada y Nutrición drag-to-plate con ml/g.
 import { FOODS_DB } from '../data/foods.js';
-import { EQUIPMENT_LABELS, MUSCLE_LABELS, exerciseImageUrl } from '../data/exercises-es.js';
+import { EQUIPMENT_LABELS, MUSCLE_LABELS, exerciseImageUrl, exerciseGifUrl, exerciseSupportsUnilateral, cacheRoutineMediaOffline } from '../data/exercises-es.js';
 import { DAY_NAMES, DAY_FULL, todayISO, todayDayIndex } from './db.js';
 import { generateRoutine, generateCustomRoutine, generateSpecialSession, buildEffectiveWeek, estimateSessionMinutes, getAlternatives, computeStreak } from './routine-engine.js';
 import { computeTargets, evaluateDayAdvice, searchOpenFoodFacts } from './nutrition-engine.js';
 import { renderDynamicPlateSVG } from './charts.js';
 import { FATIGUE_LEVELS } from './body-map.js';
 import { ROUTINE_PRESETS, VOICE_QUESTIONS, parseNaturalRoutine, parseSpecialSession } from './voice-wizard.js';
-import { downloadWeeklyPoster } from './poster.js';
+import { getCooperCue, getHarryNote, detectBobRisk, renderMascotPill } from './mascots.js';
 
 const COOK_TYPES = [
   { id: 'raw',     label: 'Crudo / Hervido / Vapor', kcal: 0 },
@@ -121,16 +121,53 @@ export function renderSimpleHome(ctx) {
       ${effWeek.hasSpecial ? `
         <div class="row-between" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-hairline);flex-wrap:wrap;gap:8px">
           <div class="small">
-            <strong>Hoy: ${esc(todayPlan?.focus || '')}</strong>
+            <strong>Hoy: ${esc(todayPlan?.focus || '')}</strong> (${todayPlan?.exercises?.length || 0} ej.)
             ${shiftPreview ? `<span class="muted"> · ${esc(shiftPreview)}</span>` : ''}
             ${effWeek.overflowNote ? `<div class="dim" style="margin-top:2px">${esc(effWeek.overflowNote)}</div>` : ''}
           </div>
           <div class="row" style="gap:6px">
+            <button class="btn btn-sm btn-ghost" id="editSpecialFullBtn">Editar completo</button>
             <button class="btn btn-sm btn-primary" id="startSpecialBtn">Entrenar</button>
-            <button class="btn btn-sm btn-ghost" id="clearSpecialBtn">Restablecer semana</button>
+            <button class="btn btn-sm btn-ghost" id="clearSpecialBtn">Restablecer</button>
           </div>
         </div>
       ` : ''}
+      <details class="science-box" id="specialFormDetails" style="margin-top:10px">
+        <summary>Formulario completo de sesión especial <span class="small dim">(tiempo, enfoque, grupos)</span></summary>
+        <div class="stack" style="gap:10px;margin-top:10px">
+          <div class="grid-2" style="gap:8px">
+            <label class="field">Duración (min)
+              <input id="spMinInp" type="number" min="15" max="90" step="5" value="${Number(state.specialOverride?.specialDay?.plannedMinutes) || 40}">
+            </label>
+            <label class="field">Enfoque equipo
+              <select id="spFocusEq">
+                <option value="balanced">Balanceado</option>
+                <option value="machine">Máquina / Polea</option>
+                <option value="calisthenics">Calistenia</option>
+                <option value="dumbbell">Mancuerna</option>
+                <option value="barbell">Barra</option>
+                <option value="cardio">Cardio</option>
+              </select>
+            </label>
+          </div>
+          <div>
+            <div class="field-lbl" style="margin-bottom:6px">Grupos musculares de hoy (cantidad exacta)</div>
+            <div class="mq-grid">
+              ${[['chest','Pecho'],['back','Espalda'],['shoulders','Hombros'],['arms','Brazos'],['legs','Pierna'],['core','Core'],['cardio','Cardio']].map(([k,lbl]) => `
+                <div class="mq-row">
+                  <span class="small">${lbl}</span>
+                  <div class="row" style="gap:4px;flex-wrap:nowrap">
+                    <button type="button" class="mq-step-btn" data-sp-g="${k}" data-dir="-1">−</button>
+                    <strong class="tabular" id="spCnt_${k}" style="min-width:18px;text-align:center">${k === 'back' ? 2 : 0}</strong>
+                    <button type="button" class="mq-step-btn" data-sp-g="${k}" data-dir="1">+</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary" style="width:100%;min-height:44px" id="spCustomBuildBtn">Armar sesión especial con estos datos</button>
+        </div>
+      </details>
     </section>
 
     ${!state.routine && !effWeek.hasSpecial ? `
@@ -182,6 +219,40 @@ export function renderSimpleHome(ctx) {
   document.getElementById('homeGoMeal')?.addEventListener('click', () => setView('nutrition'));
   document.getElementById('homeBuildRoutine')?.addEventListener('click', () => setView('routine'));
   document.getElementById('startSpecialBtn')?.addEventListener('click', () => onOpenWorkout(idx));
+  document.getElementById('editSpecialFullBtn')?.addEventListener('click', () => {
+    ctx.setSelectedDay?.(idx);
+    setView('routine');
+  });
+  const spCounts = { chest: 0, back: 2, shoulders: 0, arms: 0, legs: 0, core: 0, cardio: 0 };
+  mainEl.querySelectorAll('[data-sp-g]').forEach((b) => b.addEventListener('click', () => {
+    const g = b.dataset.spG;
+    const dir = Number(b.dataset.dir) || 1;
+    spCounts[g] = Math.max(0, Math.min(5, (spCounts[g] || 0) + dir));
+    const el = document.getElementById(`spCnt_${g}`);
+    if (el) el.textContent = String(spCounts[g]);
+  }));
+  document.getElementById('spCustomBuildBtn')?.addEventListener('click', async () => {
+    const total = Object.values(spCounts).reduce((a, b) => a + b, 0);
+    if (!total) return toast('Agrega al menos 1 ejercicio en algún grupo muscular.');
+    const mins = Math.max(15, Math.min(90, Number(document.getElementById('spMinInp')?.value) || 40));
+    const focusEquipment = document.getElementById('spFocusEq')?.value || 'balanced';
+    const shiftChk = Boolean(document.getElementById('specialShiftChk')?.checked);
+    const customWeek = generateCustomRoutine({ minutes: mins, activeDays: [idx], focusEquipment, muscleCounts: spCounts }, state.profile);
+    const specialDay = { ...customWeek.days[idx], isSpecial: true, focus: `${customWeek.days[idx].focus} (Especial)` };
+    state.specialOverride = {
+      id: `sp_${Date.now().toString(36)}`,
+      originDate: t,
+      originDayIdx: idx,
+      promptText: `Especial ${mins}m`,
+      shiftDays: shiftChk,
+      specialDay,
+      createdAt: new Date().toISOString()
+    };
+    ctx.clearDraft();
+    await saveState();
+    toast('Sesión especial lista — puedes editar ejercicios en Rutina.');
+    renderSimpleHome(ctx);
+  });
   document.getElementById('clearSpecialBtn')?.addEventListener('click', async () => {
     state.specialOverride = null;
     ctx.clearDraft();
@@ -349,6 +420,7 @@ export function renderSimpleRoutine(ctx) {
             <div class="card-title">
               <span>${effWeek.hasSpecial ? 'Esta semana (ajustada)' : `Tu semana (${state.routine.days.filter((d) => d.active).length} días)`}</span>
               <div class="row" style="gap:6px">
+                <button class="btn btn-sm btn-ghost" id="cacheMediaBtn" title="Guardar imágenes y GIFs para entrenar sin señal">Offline</button>
                 ${effWeek.hasSpecial ? '<button class="btn btn-sm btn-ghost" id="rtClearSpecial">Restablecer</button>' : ''}
                 ${state.routine ? `<button class="btn btn-sm btn-ghost" id="regenVarBtn">Bloque ${state.routine.blockLabel === 'B' ? 'A' : 'B'}</button>` : ''}
               </div>
@@ -365,6 +437,7 @@ export function renderSimpleRoutine(ctx) {
                 <details class="science-box" id="scienceDetails" ${sciOpen ? 'open' : ''}>
                   <summary>Base científica · ${esc(sm.goalLabel)} · Bloque ${esc(sm.blockLabel || 'A')} <span class="small dim">(ver)</span></summary>
                   <div class="science-body">
+                    <div class="small" style="margin-bottom:6px">${renderMascotPill('harry', 'Evidencia aplicada', getHarryNote({ compound: true, rest: 90 }, p), esc, { open: true })}</div>
                     <div class="small"><strong>Estructura:</strong> ${esc(sm.splitReason)}</div>
                     <div class="small tabular"><strong>Prescripción:</strong> ${esc(sm.repRange)} · ~${sm.totalWeeklySets} series efectivas/sem</div>
                     <div class="small"><strong>Equipo real:</strong> ${(sm.equipmentUsed || []).map((e) => esc(eqLabels[e] || e)).join(', ')}</div>
@@ -442,22 +515,31 @@ export function renderSimpleRoutine(ctx) {
                 <div class="ex-visual-grid">
                   ${day.exercises.map((ex, ei) => {
                     const eqMap = { machine: 'Máquina / Polea', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
+                    const gifUrl = exerciseGifUrl(ex.id);
+                    const thumbUrl = exerciseImageUrl(ex.id);
+                    const canUni = !ex.cardio && !ex.timed && exerciseSupportsUnilateral(ex.id);
+                    const isUni = ex.laterality === 'unilateral';
+                    const bob = detectBobRisk(ex, null, p, null);
                     return `
                       <div class="ex-visual-card">
-                        <div class="ex-visual-media">
-                          <img src="${exerciseImageUrl(ex.id)}" alt="${esc(ex.n)}" loading="lazy" onerror="this.style.opacity='0.18'">
+                        <div class="ex-visual-media" data-gif-toggle="${ei}">
+                          <img src="${thumbUrl}" data-thumb="${thumbUrl}" data-gif="${gifUrl}" data-playing="0" alt="${esc(ex.n)}" loading="lazy" decoding="async" onerror="this.style.opacity='0.18'">
+                          ${gifUrl ? '<span class="ex-gif-pill">GIF</span>' : ''}
                           ${ex.preferred ? '<span class="ex-pref-pill">Elegido por ti</span>' : ''}
                         </div>
                         <div class="ex-visual-body">
                           <div class="ex-visual-title">${esc(ex.n)}</div>
-                          <div class="small muted">${esc(eqMap[ex.e] || ex.e)}${ex.rest ? ` · desc. ${ex.rest}s` : ''}</div>
-                          <div class="row-between" style="margin-top:6px">
+                          <div class="small muted">${esc(eqMap[ex.e] || ex.e)}${ex.rest ? ` · desc. ${ex.rest}s` : ''}${isUni ? ' · L/R' : ''}</div>
+                          <div class="row-between" style="margin-top:6px;gap:6px;flex-wrap:wrap">
                             <span class="badge ${ex.preferred ? 'crimson' : ''}">${ex.cardio ? `${ex.targetReps} min` : `${ex.targetSets}×${ex.targetReps}`}</span>
-                            <div class="row" style="gap:6px;flex-wrap:nowrap">
-                              <button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">⇄</button>
-                              <button class="btn btn-sm btn-danger" data-del-ex="${ei}" aria-label="Eliminar ${esc(ex.n)}">✕</button>
+                            <div class="row" style="gap:4px;flex-wrap:nowrap">
+                              ${canUni ? `<button type="button" class="btn btn-sm ${isUni ? 'btn-primary' : 'btn-ghost'}" data-uni-ex="${ei}" aria-label="Alternar unilateral ${esc(ex.n)}">L/R</button>` : ''}
+                              <button type="button" class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">⇄</button>
+                              <button type="button" class="btn btn-sm btn-danger" data-del-ex="${ei}" aria-label="Eliminar ${esc(ex.n)}">✕</button>
                             </div>
                           </div>
+                          ${renderMascotPill('cooper', 'Ver técnica', getCooperCue(ex, { isUnilateral: isUni }), esc)}
+                          ${bob ? renderMascotPill('bob', bob.title, bob.message, esc, { open: true }) : ''}
                         </div>
                       </div>
                     `;
@@ -594,6 +676,34 @@ export function renderSimpleRoutine(ctx) {
     drawStep();
   });
 
+  document.getElementById('cacheMediaBtn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('cacheMediaBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Bajando…'; }
+    const target = state.routine || state.specialOverride?.specialDay;
+    const res = await cacheRoutineMediaOffline(target);
+    if (btn) { btn.disabled = false; btn.textContent = 'Offline ✓'; }
+    toast(`${res.cached}/${res.total} imágenes/GIFs guardados para usar sin internet.`);
+  });
+  mainEl.querySelectorAll('[data-gif-toggle]').forEach((box) => box.addEventListener('click', () => {
+    const img = box.querySelector('img');
+    const pill = box.querySelector('.ex-gif-pill');
+    if (!img || !img.dataset.gif) return;
+    const playing = img.dataset.playing === '1';
+    img.src = playing ? img.dataset.thumb : img.dataset.gif;
+    img.dataset.playing = playing ? '0' : '1';
+    if (pill) pill.textContent = playing ? 'GIF' : '■';
+  }));
+  mainEl.querySelectorAll('[data-uni-ex]').forEach((btn) => btn.addEventListener('click', async () => {
+    const ei = Number(btn.dataset.uniEx);
+    const targetDay = getMutableTargetDay();
+    const ex = targetDay?.exercises?.[ei];
+    if (!ex) return;
+    ex.laterality = ex.laterality === 'unilateral' ? 'bilateral' : 'unilateral';
+    ctx.clearDraft();
+    await saveState();
+    toast(`${ex.n}: modo ${ex.laterality === 'unilateral' ? 'unilateral (L/R)' : 'bilateral'}.`);
+    renderSimpleRoutine(ctx);
+  }));
   document.getElementById('rtClearSpecial')?.addEventListener('click', async () => {
     state.specialOverride = null;
     ctx.clearDraft(); await saveState();

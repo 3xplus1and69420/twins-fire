@@ -48,6 +48,36 @@ export async function signIn(cloud, email, password) {
   return data;
 }
 
+export async function checkCodeAuthEnabled() {
+  try {
+    const res = await fetch('/api/code-auth');
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Boolean(data?.codeAuthEnabled);
+  } catch {
+    return false;
+  }
+}
+
+export async function signInWithCode(cloud, code, alias = '') {
+  const res = await fetch('/api/code-auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, alias })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.access_token || !data?.refresh_token) {
+    throw new Error(data?.message || data?.error || 'Código inválido.');
+  }
+  const sb = await getClient(cloud);
+  const { data: setRes, error } = await sb.auth.setSession({
+    access_token: data.access_token,
+    refresh_token: data.refresh_token
+  });
+  if (error) throw error;
+  return { session: setRes.session, isNew: Boolean(data.isNew) };
+}
+
 export async function signOut(cloud) {
   const sb = await getClient(cloud);
   await sb.auth.signOut();
@@ -72,7 +102,7 @@ export async function syncAll(state, streak) {
     if (error) throw error;
   }
 
-  // 2. Routine sync (pull-first para no sobrescribir una rutina/onboarding completado en otro dispositivo)
+  // 2. Routine + specialOverride sync (pull-first para no sobrescribir datos más recientes entre PC ↔ Android)
   const { data: remoteR, error: rErr } = await sb.from('routines').select('payload,updated_at').maybeSingle();
   if (rErr) throw rErr;
   const localObTs = state.routine?.meta?.onboardingProfile?.onboardingUpdatedAt || '';
@@ -86,10 +116,18 @@ export async function syncAll(state, streak) {
     )
   );
   const mergedRoutine = useRemoteRoutine ? remoteR.payload : state.routine;
-  if (!useRemoteRoutine && state.routine) {
+  const remoteSp = remoteR?.payload?.meta?.specialOverride || null;
+  const localSp = state.specialOverride || null;
+  const mergedSpecial = (remoteSp && (!localSp || (remoteSp.createdAt || '') > (localSp.createdAt || '')))
+    ? remoteSp
+    : localSp;
+  if ((!useRemoteRoutine && state.routine) || mergedSpecial) {
+    const payloadToSave = mergedRoutine
+      ? { ...mergedRoutine, meta: { ...(mergedRoutine.meta || {}), specialOverride: mergedSpecial || null } }
+      : { createdAt: new Date().toISOString(), days: [], meta: { specialOverride: mergedSpecial } };
     const { error } = await sb.from('routines').upsert({
       user_id: user.id,
-      payload: state.routine,
+      payload: payloadToSave,
       updated_at: new Date().toISOString()
     });
     if (error) throw error;
@@ -175,7 +213,8 @@ export async function syncAll(state, streak) {
   return {
     workouts: [...wMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
     meals: [...mMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
-    routine: mergedRoutine,
+    routine: mergedRoutine?.days?.length ? mergedRoutine : null,
+    specialOverride: mergedSpecial || null,
     lastSync: new Date().toISOString()
   };
 }

@@ -1,23 +1,27 @@
-# Empaquetado y Release Android — Twins Fire
+# Empaquetado y Release Android — Twins Fire v2
 
-Checklist para empaquetar **Twins Fire** como app nativa Android (TWA / Capacitor WebView) siguiendo `android-packaging-release`:
+## Opción 1 (sin instalar nada localmente): GitHub Actions + Capacitor
+1. Ve a **GitHub → Actions → Build Android APK (Twins Fire) → Run workflow** (o publica un tag `v2.0.0`).
+2. El workflow [`.github/workflows/build-android.yml`](../.github/workflows/build-android.yml):
+   - Ejecuta `node scripts/prepare-www.mjs` (copia solo `index.html`, `js/`, `data/`, `styles/`, `assets/`, `manifest.json`, `sw.js`).
+   - Añade `@capacitor/android`, `@capacitor/haptics` y `@capacitor/splash-screen`.
+   - Inyecta solo permisos mínimos (`INTERNET`, `VIBRATE`, `RECORD_AUDIO` en runtime para voz — sin ubicación, contactos ni almacenamiento externo amplio).
+   - Compila `./gradlew assembleDebug` y publica `twinsfire-debug-apk` como artifact descargable.
 
-## 1. Permisos mínimos (`AndroidManifest.xml`)
-- Solo `android.permission.INTERNET` (sincronización opcional y búsqueda Open Food Facts) y `android.permission.VIBRATE` (háptica suave al completar series).
-- `android.permission.RECORD_AUDIO` **solo** si se activa la entrevista por voz; solicitar en runtime con justificación y fallback por texto.
-- Prohibido pedir ubicación, contactos o almacenamiento externo amplio.
+## Opción 2 (rápida TWA): PWABuilder
+1. Abre https://www.pwabuilder.com y pega `https://twins-fire.vercel.app`.
+2. Descarga el paquete Android (APK/AAB firmado) para instalar directo en el teléfono.
 
-## 2. Edge-to-edge, cutouts e IME (teclado)
-- En `MainActivity`: habilitar `enableEdgeToEdge()`.
-- En el WebView: `viewport-fit=cover`, `interactive-widget=resizes-content` y `100dvh` (nunca `100vh` rígido).
-- CSS ya respeta `env(safe-area-inset-top)` y `env(safe-area-inset-bottom)`.
+## Opción 3 (compilación local con Node 22 + Android Studio)
+```bash
+node scripts/prepare-www.mjs
+npm i --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/haptics@6 @capacitor/splash-screen@6
+npx cap add android && npx cap sync android
+keytool -genkey -v -keystore twinsfire-release.jks -alias twinsfire -keyalg RSA -keysize 4096 -validity 10000
+cd android && ./gradlew assembleRelease
+```
 
-## 3. Firmas separadas (`debug` vs `release`)
-- `debug`: keystore autogenerada solo local (no publicar).
-- `release`: generar keystore dedicada (`keytool -genkey -v -keystore twinsfire-release.jks -alias twinsfire -keyalg RSA -keysize 4096 -validity 10000`).
-- Guardar contraseñas fuera del repositorio (variables de entorno / secrets de CI).
-
-## 4. R8 / ProGuard (`proguard-rules.pro`)
+## ProGuard / R8 (`proguard-rules.pro`)
 ```proguard
 -keepattributes *Annotation*,JavascriptInterface
 -keepclassmembers class * {
@@ -25,4 +29,3 @@ Checklist para empaquetar **Twins Fire** como app nativa Android (TWA / Capacito
 }
 -dontwarn com.google.android.material.**
 ```
-Probar siempre el build `minifyEnabled true` en dispositivo físico verificando persistencia IndexedDB, cronómetro en segundo plano (`visibilitychange`) y exportación JSON/CSV.

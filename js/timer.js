@@ -1,44 +1,25 @@
 // Skill #9 (monotonic-timers-background) + #7 (micro-interactions-haptics) + #17 (isolated DOM ticks)
 import { dbGet, dbSet } from './db.js';
+import { setFeedbackPrefs, triggerHaptic, playSound, playCustomFreq } from './feedback.js';
 
 const TIMER_KEY = 'activeTimer';
 
 let state = null; // { endTimeMs, pausedRemainingMs, totalSec, running, label }
 let rafHandle = null;
 let lastAnnouncedBucket = -1;
-let prefs = { haptics: true, audioCue: false };
 
 function el(id) { return document.getElementById(id); }
 
 export function setTimerPrefs(next) {
-  prefs = { ...prefs, ...next };
+  setFeedbackPrefs(next);
 }
 
 export function vibrate(pattern) {
-  if (!prefs.haptics) return;
-  try { if (navigator.vibrate) navigator.vibrate(pattern); } catch {}
+  triggerHaptic(pattern);
 }
 
-// Audio breve y suave opcional — nunca corta música de fondo con alertas largas
 export function playCue(freq = 528) {
-  if (!prefs.audioCue) return;
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.06, ctx.currentTime + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.19);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.21);
-    setTimeout(() => { try { ctx.close(); } catch {} }, 300);
-  } catch {}
+  playCustomFreq(freq);
 }
 
 function getRemainingSec() {
@@ -96,8 +77,7 @@ function finishTimer() {
   persist();
   paint();
   announce('Descanso terminado. Siguiente serie.');
-  vibrate([40, 60, 40]);
-  playCue(660);
+  playSound('restDone');
   window.dispatchEvent(new CustomEvent('twinsfire:timer-done'));
 }
 

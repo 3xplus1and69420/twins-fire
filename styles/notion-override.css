@@ -738,3 +738,163 @@ body.auth-locked .voice-sheet-backdrop {
   min-height: 44px;
   padding: 0 12px;
 }
+
+/* TwinFire v2: Mascotas minimalistas, GIF pill, unilateral L/R, barra fin de ejercicio y spring press */
+.btn:active,
+.chip:active,
+.set-chip:active,
+.nudge-btn:active,
+.mq-step-btn:active,
+.day-pill:active,
+.ex-step:active {
+  transform: scale(0.97);
+}
+.btn,
+.chip,
+.set-chip,
+.nudge-btn,
+.mq-step-btn {
+  transition: transform 140ms var(--ease-spring), background-color 180ms ease, border-color 180ms ease;
+}
+.ex-visual-media {
+  position: relative;
+  cursor: pointer;
+}
+.ex-gif-pill {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  background: var(--bg-glass-bar);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(8px);
+}
+.mascot-pill {
+  margin-top: 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-block);
+  background: var(--bg-grouped);
+  overflow: hidden;
+}
+.mascot-pill.mascot-bob {
+  border-color: var(--state-alert);
+  background: var(--state-alert-bg);
+}
+.mascot-pill.mascot-harry {
+  border-color: var(--border-strong);
+  background: var(--bg-card);
+}
+.mascot-pill summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  min-height: 44px;
+}
+.mascot-pill summary::-webkit-details-marker { display: none; }
+.mascot-avatar {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+}
+.mascot-avatar svg { width: 30px; height: 30px; }
+.mascot-head {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  min-width: 0;
+}
+.mascot-head strong { font-size: 12.5px; font-weight: 600; }
+.mascot-body {
+  padding: 0 12px 10px 48px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.mascot-body p { margin: 0; }
+.uni-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+@media (max-width: 420px) {
+  .uni-grid { grid-template-columns: 1fr; }
+}
+.uni-col {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-block);
+  background: var(--bg-grouped);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.uni-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+.uni-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.uni-step strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.post-sets-bar {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: var(--radius-block);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-grouped);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  animation: tfFadeSlide 200ms var(--ease-spring);
+}
+.tech-gif-box {
+  margin-top: 8px;
+  border-radius: var(--radius-block);
+  overflow: hidden;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-grouped);
+  aspect-ratio: 4 / 3;
+  max-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tech-gif-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+@keyframes tfFadeSlide {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .post-sets-bar { animation: none; }
+  .btn:active, .chip:active, .set-chip:active, .nudge-btn:active, .mq-step-btn:active { transform: none; }
+}

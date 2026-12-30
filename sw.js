@@ -1,10 +1,14 @@
-const CACHE_NAME = 'twinsfire-v30';
+const CACHE_NAME = 'twinsfire-v31';
+const MEDIA_CACHE = 'twinsfire-media-v1';
+const MAX_MEDIA_ENTRIES = 80;
+
 const SHELL = [
   './',
   './index.html',
-  './styles/tokens.css',
   './styles.css',
+  './styles/tokens.css',
   './styles/notion-override.css',
+  './styles/splash.css',
   './manifest.json',
   './assets/logo.svg',
   './assets/icon-192.png',
@@ -12,22 +16,25 @@ const SHELL = [
   './assets/apple-touch-icon.png',
   './data/foods.js',
   './data/exercises-es.js',
-  './data/exercises-db.json',
+  './data/exercise-media.json',
   './data/evidence-index.json',
   './js/db.js',
   './js/domain.js',
+  './js/feedback.js',
+  './js/sync-queue.js',
   './js/timer.js',
   './js/diagrams.js',
+  './js/mascots.js',
   './js/routine-engine.js',
   './js/nutrition-engine.js',
   './js/charts.js',
   './js/body-map.js',
-  './js/poster.js',
   './js/voice-wizard.js',
   './js/views-v2.js',
   './js/machine-lens.js',
   './js/auth-admin.js',
   './js/onboarding.js',
+  './js/evidence/provider.js',
   './js/voice/evidence-rag.js',
   './js/voice/coach-prompt.js',
   './js/voice/coach-tools.js',
@@ -47,20 +54,45 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== MEDIA_CACHE).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
+
+async function trimMediaCache(cache) {
+  const keys = await cache.keys();
+  if (keys.length <= MAX_MEDIA_ENTRIES) return;
+  const excess = keys.slice(0, keys.length - MAX_MEDIA_ENTRIES);
+  await Promise.all(excess.map((req) => cache.delete(req)));
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  if (url.origin !== location.origin) {
+  // Caché dedicada LRU para GIFs/imágenes de ejercicios (offline en el gym)
+  if (url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'raw.githubusercontent.com') {
     event.respondWith(
-      fetch(req).catch(() => caches.match(req))
+      caches.open(MEDIA_CACHE).then(async (cache) => {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        try {
+          const res = await fetch(req);
+          if (res && res.ok) {
+            cache.put(req, res.clone()).then(() => trimMediaCache(cache)).catch(() => {});
+          }
+          return res;
+        } catch {
+          return hit || Response.error();
+        }
+      })
     );
+    return;
+  }
+
+  if (url.origin !== location.origin) {
+    event.respondWith(fetch(req).catch(() => caches.match(req)));
     return;
   }
 
