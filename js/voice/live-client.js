@@ -102,8 +102,10 @@ export class TwinFireLiveClient {
       }
     }
 
+    let wsOpened = false;
     this.ws = new WebSocket(tk.wsUrl);
     this.ws.onopen = () => {
+      wsOpened = true;
       this.reconnectAttempts = 0;
       this.touchIdle();
       this.ws.send(JSON.stringify({
@@ -183,18 +185,24 @@ export class TwinFireLiveClient {
       if (!this.closedByUser) this.setState('text-fallback');
     };
 
-    this.ws.onclose = () => {
+    this.ws.onclose = (ev) => {
       this.audio?.release();
       this.audio = null;
       if (this.closedByUser) {
         this.setState('idle');
         return;
       }
-      if (this.reconnectAttempts < 2 && navigator.onLine) {
+      // Si cerró antes de abrir o con error de protocolo/autorización, caer directo a modo texto sin bucles de "Conectando…"
+      if (!wsOpened || ev?.code === 1007 || ev?.code === 1008 || ev?.code === 1003) {
+        this.onError?.(`WS_${ev?.code || 0}${ev?.reason ? ':' + ev.reason : ''}`);
+        this.setState('text-fallback');
+        this.onTranscript?.('sys', 'Voz en vivo no disponible en este momento. Seguimos en modo texto con la base científica.');
+        return;
+      }
+      if (this.reconnectAttempts < 1 && navigator.onLine) {
         this.reconnectAttempts += 1;
-        const delay = this.reconnectAttempts === 1 ? 1000 : 2500;
         this.setState('connecting');
-        setTimeout(() => { if (!this.closedByUser) this.start({ textOnly: this.textOnly }); }, delay);
+        setTimeout(() => { if (!this.closedByUser) this.start({ textOnly: this.textOnly }); }, 1500);
       } else {
         this.setState('text-fallback');
       }
@@ -224,9 +232,28 @@ export class TwinFireLiveClient {
       return;
     }
 
-    // Fallback offline / sin sesión Live: responde usando el RAG científico local verificable
-    this.setState('thinking');
-    const low = clean.toLowerCase();
+    // Fallback offline / sin sesión Live: saludos naturales + RAG científico local verificable
+    const prevState = this.state;
+    const stillConnecting = this.ws?.readyState === WebSocket.CONNECTING;
+    if (!stillConnecting) this.setState('thinking');
+    const low = clean.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+    if (/^(hola|holi|buenas|buen dia|buenos dias|buenas tardes|buenas noches|hey|que tal|como estas|saludos|epa)\b/.test(low)) {
+      this.onTranscript?.('coach', '¡Hola! Soy el Coach de TwinFire. Ahora mismo estoy en modo texto rápido; pregúntame sobre técnica, descanso, hipertensión, diabetes o alguna molestia (ej. "dolor lumbar", "descanso entre series").');
+      this.setState(stillConnecting ? prevState : 'text-fallback');
+      return;
+    }
+    if (/^(gracias|muchas gracias|ok|okay|listo|genial|perfecto|dale|vale)\b/.test(low) && low.length < 30) {
+      this.onTranscript?.('coach', '¡A la orden! Cuando quieras consultar otro ejercicio o molestia, escríbeme aquí.');
+      this.setState(stillConnecting ? prevState : 'text-fallback');
+      return;
+    }
+    if (/^(ayuda|que puedes hacer|opciones)\b/.test(low)) {
+      this.onTranscript?.('coach', 'Puedes preguntarme cosas como:\n• "técnica de remo" o "press banca"\n• "cuánto descansar entre series"\n• "hipertensión y pesas" o "dolor lumbar"\n• "series semanales para hipertrofia"');
+      this.setState(stillConnecting ? prevState : 'text-fallback');
+      return;
+    }
+
     const pathFilter = /hipertension|tension|presion|corazon|cardio/.test(low) ? 'hta'
       : /diabetes|insulina|glucosa/.test(low) ? 'diabetes'
       : /hernia|lumbar|ciatica/.test(low) ? 'hernia'
@@ -240,9 +267,9 @@ export class TwinFireLiveClient {
       const top = hit.results[0];
       this.onTranscript?.('coach', `${top.spoken}\n\nFuente: ${top.source}`);
     } else {
-      this.onTranscript?.('coach', 'No tengo ese dato exacto en la base offline y no quiero inventarlo. Cuando vuelva la conexión en vivo lo conversamos mejor.');
+      this.onTranscript?.('coach', 'En modo texto local tengo fichas de hipertrofia, descanso, técnica, hipertensión, diabetes, asma y cuidado lumbar. Prueba una de esas palabras o abre Dudas & Guía para buscar en PubMed en vivo.');
     }
-    this.setState('text-fallback');
+    this.setState(stillConnecting ? prevState : 'text-fallback');
   }
 
   stop() {

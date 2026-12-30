@@ -7,7 +7,7 @@ const STATE_LABELS = {
   listening: 'Escuchando…',
   thinking: 'Pensando…',
   speaking: 'Hablando… (toca para interrumpir)',
-  'text-fallback': 'Modo texto'
+  'text-fallback': 'Modo texto · local'
 };
 
 export function initVoiceOrb({ getToken, bridge, esc, toast }) {
@@ -125,7 +125,7 @@ export function initVoiceOrb({ getToken, bridge, esc, toast }) {
 
         <form id="vsTextForm" class="voice-input-row">
           <button type="button" class="btn btn-sm btn-ghost" id="vsMicToggle" style="min-width:44px;min-height:44px" aria-label="Alternar voz">${liveState === 'listening' || liveState === 'speaking' ? '■' : '●'}</button>
-          <input id="vsTextInp" type="text" placeholder="Escribe si estás en un sitio silencioso…" autocomplete="off">
+          <input id="vsTextInp" type="text" placeholder="Escribe tu consulta…" autocomplete="off">
           <button type="submit" class="btn btn-sm btn-primary" style="min-height:44px">Enviar</button>
         </form>
       </div>

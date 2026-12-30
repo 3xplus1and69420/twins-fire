@@ -82,9 +82,9 @@ export default async function handler(req, res) {
         uses: 1,
         expireTime,
         newSessionExpireTime,
-        liveConnectConstraints: {
+        bidiGenerateContentSetup: {
           model: `models/${requestedModel}`,
-          config: {
+          generationConfig: {
             responseModalities: body.textOnly ? ['TEXT'] : ['AUDIO']
           }
         }
@@ -93,7 +93,7 @@ export default async function handler(req, res) {
 
     if (!tokenRes.ok) {
       const errTxt = await tokenRes.text().catch(() => '');
-      // Reintento ligero sin liveConnectConstraints por si la variante no acepta subcampo config
+      // Reintento ligero sin bidiGenerateContentSetup por si la variante no acepta subcampo config
       const fallbackRes = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
         method: 'POST',
         headers: {
@@ -116,7 +116,7 @@ export default async function handler(req, res) {
         token: tokenVal,
         model: requestedModel,
         transport: 'ws',
-        wsUrl: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?access_token=${encodeURIComponent(tokenVal)}`,
+        wsUrl: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(tokenVal)}`,
         expiresAt: expireTime
       });
     }
@@ -129,7 +129,7 @@ export default async function handler(req, res) {
       token: tokenVal,
       model: requestedModel,
       transport: 'ws',
-      wsUrl: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?access_token=${encodeURIComponent(tokenVal)}`,
+      wsUrl: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(tokenVal)}`,
       expiresAt: expireTime
     });
   } catch (err) {
