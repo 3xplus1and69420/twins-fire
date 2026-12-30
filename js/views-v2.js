@@ -1,0 +1,705 @@
+// Vistas minimalistas v2: Hoy limpio, Rutina (Presets + Texto + Voz guiada), Fatiga autoreportada y Nutrición drag-to-plate con ml/g.
+import { FOODS_DB } from '../data/foods.js';
+import { EQUIPMENT_LABELS, MUSCLE_LABELS, exerciseImageUrl } from '../data/exercises-es.js';
+import { DAY_NAMES, DAY_FULL, todayISO, todayDayIndex } from './db.js';
+import { generateRoutine, getAlternatives, computeStreak } from './routine-engine.js';
+import { computeTargets, evaluateDayAdvice, searchOpenFoodFacts } from './nutrition-engine.js';
+import { renderDynamicPlateSVG } from './charts.js';
+import { FATIGUE_LEVELS } from './body-map.js';
+import { ROUTINE_PRESETS, VOICE_QUESTIONS, parseNaturalRoutine } from './voice-wizard.js';
+import { downloadWeeklyPoster } from './poster.js';
+
+const COOK_TYPES = [
+  { id: 'raw',     label: 'Crudo / Hervido / Vapor', kcal: 0 },
+  { id: 'grilled', label: 'Plancha / Airfryer / Horno', kcal: 0 },
+  { id: 'sauteed', label: 'Salteado', kcal: 0 },
+  { id: 'stew',    label: 'Guisado', kcal: 0 },
+  { id: 'fried',   label: 'Frito', kcal: 0 }
+];
+
+const SAUCE_TYPES = [
+  { id: 'light',  label: 'Salsa ligera (tomate/soya)', kcalPerG: 1.4, fatPerG: 0.05 },
+  { id: 'mayo',   label: 'Mayonesa / crema',           kcalPerG: 6.5, fatPerG: 0.70 },
+  { id: 'butter', label: 'Mantequilla',                kcalPerG: 7.2, fatPerG: 0.81 }
+];
+
+const ING_COLORS = ['#2e5ea6', '#d8d4ce', '#cfa06e', '#7ec4a2', '#b85a6f', '#8d8580'];
+
+export function renderFatiguePanel(recovery, selectedMuscle, unit, esc) {
+  const info = recovery[selectedMuscle] || Object.values(recovery)[0];
+  if (!info) return '';
+  return `
+    <div class="stack" style="gap:12px">
+      <div class="row-between">
+        <strong style="font-family:var(--font-display);font-size:26px;letter-spacing:0.03em;text-transform:uppercase">${esc(info.label)}</strong>
+        <span class="badge ${info.badge}">${esc(info.levelLabel.toUpperCase())}</span>
+      </div>
+      <div>
+        <div class="small muted" style="margin-bottom:7px">¿Qué tanta fatiga sientes en este músculo?</div>
+        <div class="fatigue-pills">
+          ${FATIGUE_LEVELS.map((lvl) => `
+            <button class="f-pill ${info.level === lvl.id ? 'active-' + lvl.id : ''}" data-set-fatigue="${esc(info.muscle)}:${lvl.id}">${lvl.label}</button>
+          `).join('')}
+        </div>
+      </div>
+      <div class="grid-2" style="gap:8px">
+        <div class="list-item" style="flex-direction:column;align-items:flex-start;gap:2px">
+          <span class="kpi-label" style="margin:0">Series (7 d)</span>
+          <strong class="mono" style="font-size:18px">${info.sets7d}</strong>
+        </div>
+        <div class="list-item" style="flex-direction:column;align-items:flex-start;gap:2px">
+          <span class="kpi-label" style="margin:0">Mejor 1RM</span>
+          <strong class="mono" style="font-size:18px">${info.best1RM ? `${info.best1RM} ${unit}` : '—'}</strong>
+        </div>
+      </div>
+      <div class="small dim">${info.reportedAt ? `Último reporte: ${new Date(info.reportedAt).toLocaleDateString('es-VE')}` : 'Toca cualquier músculo en el mapa y marca cómo lo sientes.'}</div>
+    </div>
+  `;
+}
+
+export function renderSimpleHome(ctx) {
+  const { mainEl, state, esc, saveState, setView, toast, renderWeekRingsHTML, computePeriodStats, isoDaysAgo, getDayNutritionTotals, onOpenWorkout } = ctx;
+  const t = todayISO();
+  const idx = todayDayIndex();
+  const unit = state.profile.unit || 'kg';
+  const totals = getDayNutritionTotals(t);
+  const targets = computeTargets(state.profile);
+  const streak = computeStreak(state.workouts);
+  const waterCups = state.water[t] || 0;
+  const kcalPct = Math.min(100, Math.round((totals.kcal / targets.kcal) * 100));
+  const protPct = Math.min(100, Math.round((totals.p / targets.proteinG) * 100));
+  const cur30 = computePeriodStats(isoDaysAgo(29), t);
+  const doneToday = state.workouts.some((w) => w.date === t);
+  const dayAdvice = evaluateDayAdvice(totals, targets, state.profile.goal);
+
+  const recoveryBanner = ctx.pendingDraft ? `
+    <div class="recovery-banner" role="alert">
+      <div>
+        <strong>Sesión en curso recuperada</strong>
+        <div class="small muted">${esc(ctx.pendingDraft.label)} · ${ctx.pendingDraft.exercises?.reduce((a, e) => a + (e.sets || []).filter((s) => s.done).length, 0) || 0} series guardadas</div>
+      </div>
+      <div class="row" style="gap:8px">
+        <button class="btn btn-sm btn-primary" id="resumeDraftBtn">Continuar</button>
+        <button class="btn btn-sm btn-ghost" id="discardDraftBtn">Descartar</button>
+      </div>
+    </div>
+  ` : '';
+
+  mainEl.innerHTML = `
+    ${recoveryBanner}
+    <div class="view-header">
+      <div>
+        <div class="eyebrow">${esc(DAY_FULL[idx])} · Racha ${streak} ${streak === 1 ? 'sesión' : 'sesiones'}</div>
+        <h1 class="view-title">Hola, ${esc(state.profile.name)}</h1>
+      </div>
+      <div class="row">
+        <button class="btn btn-primary" id="homeGoWorkout">${doneToday ? '+ Otra sesión' : 'Entrenar hoy'}</button>
+        <button class="btn btn-amber" id="homeGoMeal">+ Plato</button>
+      </div>
+    </div>
+
+    <section class="card card-tight" style="margin-bottom:16px">
+      <div class="card-title" style="margin-bottom:6px"><span>Esta semana</span><span class="small dim">Toca un día para entrenar</span></div>
+      <div class="week-rings">${renderWeekRingsHTML()}</div>
+    </section>
+
+    <div class="grid-3" style="margin-bottom:16px">
+      <div class="card card-tight">
+        <div class="kpi-label">Calorías hoy</div>
+        <div class="kpi-val">${Math.round(totals.kcal)}<span class="kpi-unit">/ ${targets.kcal}</span></div>
+        <div class="bar amber" style="margin-top:9px"><i style="width:${kcalPct}%"></i></div>
+      </div>
+      <div class="card card-tight">
+        <div class="kpi-label">Proteína hoy</div>
+        <div class="kpi-val">${Math.round(totals.p)}<span class="kpi-unit">/ ${targets.proteinG} g</span></div>
+        <div class="bar" style="margin-top:9px"><i style="width:${protPct}%"></i></div>
+      </div>
+      <div class="card card-tight">
+        <div class="kpi-label">Agua / Café</div>
+        <div class="row-between">
+          <div class="kpi-val">${waterCups}<span class="kpi-unit">vasos</span></div>
+          <div class="row" style="gap:6px">
+            <button class="btn btn-sm btn-ghost" id="waterMinus">−</button>
+            <button class="btn btn-sm" id="waterPlus">+1</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card card-tight">
+      <div class="advice-item ${dayAdvice[0]?.level || 'info'}" style="border-left-color:var(--crimson-bright)">${esc(dayAdvice[0]?.text || '')}</div>
+    </div>
+  `;
+
+  document.getElementById('resumeDraftBtn')?.addEventListener('click', () => ctx.resumeDraft?.());
+  document.getElementById('discardDraftBtn')?.addEventListener('click', async () => { await ctx.discardDraft?.(); renderSimpleHome(ctx); });
+  document.getElementById('homeGoWorkout')?.addEventListener('click', () => onOpenWorkout(idx));
+  document.getElementById('homeGoMeal')?.addEventListener('click', () => setView('nutrition'));
+  document.getElementById('waterPlus')?.addEventListener('click', async () => { state.water[t] = (state.water[t] || 0) + 1; await saveState(); renderSimpleHome(ctx); });
+  document.getElementById('waterMinus')?.addEventListener('click', async () => { state.water[t] = Math.max(0, (state.water[t] || 0) - 1); await saveState(); renderSimpleHome(ctx); });
+  mainEl.querySelectorAll('[data-ring-day]').forEach((b) => b.addEventListener('click', () => onOpenWorkout(Number(b.dataset.ringDay))));
+}
+
+export function renderSimpleRoutine(ctx) {
+  const { mainEl, modalRoot, state, esc, saveState, toast, openModal, closeModal, getSelectedDay, setSelectedDay, onOpenWorkout, CURATED_EXERCISES } = ctx;
+  const p = state.profile;
+  const targets = computeTargets(p);
+  const selectedDayIdx = getSelectedDay();
+  const showAdvanced = Boolean(ctx.getShowAdvanced());
+
+  mainEl.innerHTML = `
+    <div class="view-header">
+      <div>
+        <div class="eyebrow">TWINS FIRE // TU SEMANA</div>
+        <h1 class="view-title">Rutina</h1>
+        <p class="view-sub">Elige un plan listo, escribe qué buscas o cuéntalo por voz.</p>
+      </div>
+      <span class="badge amber">${targets.kcal} kcal · ${targets.proteinG}g P</span>
+    </div>
+
+    <div class="master-detail">
+      <div>
+        <!-- 1. Texto o voz guiada -->
+        <section class="card stack" style="margin-bottom:14px">
+          <div class="card-title"><span>Crear rutina rápida</span><span class="small dim">Voz o texto</span></div>
+          <div class="voice-bar">
+            <button class="voice-btn" id="voiceWizardBtn" title="Hablar y responder 4 preguntas rápidas" aria-label="Entrevista por voz">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg>
+            </button>
+            <input id="nlpInput" placeholder='Ej: "Lun, mié y vie, 35 min"' style="flex:1">
+            <button class="btn btn-primary" id="nlpApplyBtn">Crear</button>
+          </div>
+        </section>
+
+        <!-- 2. Presets de 1 toque -->
+        <div class="preset-grid" style="margin-bottom:14px">
+          ${ROUTINE_PRESETS.map((pr) => `
+            <button class="preset-card" data-preset="${pr.id}">
+              <strong>${esc(pr.title)}</strong>
+              <span>${esc(pr.desc)}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div>
+        <!-- 3. Tu semana actual (compacta) -->
+        ${state.routine ? `
+          <section class="card stack" style="margin-bottom:14px">
+            <div class="card-title">
+              <span>Tu semana (${state.routine.days.filter((d) => d.active).length} días)</span>
+              <button class="btn btn-sm btn-ghost" id="regenVarBtn">Otra variante</button>
+            </div>
+            <div class="day-strip">
+              ${state.routine.days.map((d, i) => `
+                <button class="day-pill ${selectedDayIdx === i ? 'selected' : ''} ${i === todayDayIndex() ? 'today' : ''}" data-sel-day="${i}">
+                  <div class="d-name">${DAY_NAMES[i]}</div>
+                  <div class="d-focus">${esc(d.active ? d.focus : 'Desc.')}</div>
+                  <div class="d-min">${d.active ? `${d.estimatedMinutes || d.plannedMinutes}m` : '—'}</div>
+                </button>
+              `).join('')}
+            </div>
+            ${(() => {
+              const day = state.routine.days[selectedDayIdx];
+              if (!day || !day.active) return `<div class="empty small" style="padding:12px 0">${DAY_FULL[selectedDayIdx]} · Descanso.</div>`;
+              return `
+                <div class="row-between">
+                  <strong style="font-size:15px">${esc(day.dayName)} · ${esc(day.focus)} <span class="small muted">(${day.estimatedMinutes || day.plannedMinutes} min)</span></strong>
+                  <button class="btn btn-sm btn-primary" id="trainThisDayBtn">Entrenar</button>
+                </div>
+                <div class="stack" style="gap:6px">
+                  ${day.exercises.map((ex, ei) => `
+                    <div class="list-item">
+                      <div class="row" style="gap:10px;flex-wrap:nowrap;min-width:0">
+                        <img class="ex-thumb" src="${exerciseImageUrl(ex.id)}" alt="" loading="lazy" onerror="this.style.display='none'">
+                        <span style="min-width:0">${esc(ex.n)}</span>
+                      </div>
+                      <div class="row" style="gap:6px;flex-wrap:nowrap">
+                        <span class="badge">${ex.cardio ? `${ex.targetReps}m` : `${ex.targetSets}×${ex.targetReps}`}</span>
+                        <button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">⇄</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              `;
+            })()}
+          </section>
+        ` : '<div class="card empty">Elige un preset o habla para crear tu plantilla semanal.</div>'}
+      </div>
+    </div>
+
+    <!-- 4. Ajustes finos colapsables -->
+    <div style="text-align:center">
+      <button class="btn btn-sm btn-ghost" id="toggleAdvRoutine">${showAdvanced ? 'Ocultar ajustes finos' : 'Ajustar datos personales (opcional)'}</button>
+    </div>
+    ${showAdvanced ? `
+      <section class="card stack" style="margin-top:12px">
+        <div class="grid-4" style="gap:10px">
+          <label class="field">Peso (kg)<input id="profWeight" type="number" value="${p.weightKg}"></label>
+          <label class="field">Altura (cm)<input id="profHeight" type="number" value="${p.heightCm}"></label>
+          <label class="field">Edad<input id="profAge" type="number" value="${p.age}"></label>
+          <label class="field">Sexo
+            <select id="profSex">
+              <option value="male" ${p.sex === 'male' ? 'selected' : ''}>Hombre</option>
+              <option value="female" ${p.sex === 'female' ? 'selected' : ''}>Mujer</option>
+            </select>
+          </label>
+        </div>
+        <button class="btn btn-primary btn-sm" id="saveAdvBtn" style="align-self:flex-start">Guardar datos</button>
+      </section>
+    ` : ''}
+  `;
+
+  // Apply preset
+  mainEl.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', async () => {
+    const pr = ROUTINE_PRESETS.find((x) => x.id === b.dataset.preset);
+    if (!pr) return;
+    state.profile = { ...state.profile, ...pr.apply };
+    state.routine = generateRoutine(state.profile, (state.routine?.seedOffset || 0) + 1);
+    ctx.clearDraft();
+    await saveState();
+    toast(`Plan "${pr.title}" listo.`);
+    renderSimpleRoutine(ctx);
+  }));
+
+  // Apply natural text
+  const applyText = async (txt) => {
+    if (!txt.trim()) return toast('Escribe o habla primero qué buscas.');
+    state.profile = parseNaturalRoutine(txt, state.profile);
+    state.routine = generateRoutine(state.profile, (state.routine?.seedOffset || 0) + 1);
+    ctx.clearDraft();
+    await saveState();
+    toast('Rutina personalizada creada.');
+    renderSimpleRoutine(ctx);
+  };
+  document.getElementById('nlpApplyBtn')?.addEventListener('click', () => applyText(document.getElementById('nlpInput').value));
+  document.getElementById('nlpInput')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') applyText(e.target.value); });
+
+  // Guided Voice Interview (4 crisp questions, Web Speech API es-ES/es-VE)
+  document.getElementById('voiceWizardBtn')?.addEventListener('click', () => {
+    let step = 0;
+    const answers = [];
+    let rec = null;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    const drawStep = () => {
+      const q = VOICE_QUESTIONS[step];
+      openModal(`
+        <div class="row-between" style="margin-bottom:10px">
+          <span class="badge crimson">PREGUNTA ${step + 1} DE ${VOICE_QUESTIONS.length}</span>
+          <button class="btn btn-sm btn-ghost" id="vwClose">Cerrar</button>
+        </div>
+        <h3 style="margin:6px 0 4px;font-size:19px;font-weight:600">${esc(q.q)}</h3>
+        <div class="small muted" style="margin-bottom:14px">${esc(q.hint)}</div>
+        <div class="voice-bar" style="margin-bottom:12px">
+          <button class="voice-btn" id="vwMicBtn" title="Grabar respuesta">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg>
+          </button>
+          <input id="vwAns" placeholder="${SR ? 'Pulsa el micrófono o escribe aquí...' : 'Tu navegador no soporta voz: escribe aquí...'}" value="${esc(answers[step] || '')}" style="flex:1">
+        </div>
+        <div id="vwStatus" class="small dim" style="min-height:18px;margin-bottom:10px"></div>
+        <div class="row-between">
+          <button class="btn btn-sm btn-ghost" id="vwPrev" ${step === 0 ? 'disabled' : ''}>← Atrás</button>
+          <button class="btn btn-primary" id="vwNext">${step === VOICE_QUESTIONS.length - 1 ? 'Armar mi rutina' : 'Siguiente →'}</button>
+        </div>
+      `);
+
+      const stopMic = () => { try { rec?.stop(); } catch {} };
+      document.getElementById('vwClose').addEventListener('click', () => { stopMic(); closeModal(); });
+      document.getElementById('vwPrev')?.addEventListener('click', () => { stopMic(); answers[step] = document.getElementById('vwAns').value; step -= 1; drawStep(); });
+      document.getElementById('vwNext')?.addEventListener('click', async () => {
+        stopMic();
+        answers[step] = document.getElementById('vwAns').value.trim();
+        if (step < VOICE_QUESTIONS.length - 1) { step += 1; drawStep(); }
+        else {
+          closeModal();
+          await applyText(answers.join('. '));
+        }
+      });
+
+      document.getElementById('vwMicBtn')?.addEventListener('click', () => {
+        const st = document.getElementById('vwStatus');
+        const btn = document.getElementById('vwMicBtn');
+        if (!SR) { st.textContent = 'Voz no disponible en este navegador — escribe tu respuesta arriba.'; return; }
+        try {
+          rec = new SR();
+          rec.lang = 'es-VE';
+          rec.interimResults = true;
+          btn.classList.add('listening');
+          st.textContent = 'Escuchando...';
+          rec.onresult = (ev) => {
+            const txt = Array.from(ev.results).map((r) => r[0].transcript).join(' ');
+            const inp = document.getElementById('vwAns');
+            if (inp) inp.value = txt;
+          };
+          rec.onerror = () => { btn.classList.remove('listening'); st.textContent = 'No se detectó audio. Intenta de nuevo o escribe.'; };
+          rec.onend = () => { btn.classList.remove('listening'); st.textContent = 'Listo. Revisa o pulsa Siguiente.'; };
+          rec.start();
+        } catch {
+          btn.classList.remove('listening');
+          st.textContent = 'No se pudo activar el micrófono.';
+        }
+      });
+    };
+    drawStep();
+  });
+
+  document.getElementById('regenVarBtn')?.addEventListener('click', async () => {
+    state.routine = generateRoutine(state.profile, (state.routine?.seedOffset || 0) + 1);
+    ctx.clearDraft(); await saveState(); toast('Nueva variante lista.'); renderSimpleRoutine(ctx);
+  });
+  mainEl.querySelectorAll('[data-sel-day]').forEach((b) => b.addEventListener('click', () => {
+    setSelectedDay(Number(b.dataset.selDay)); renderSimpleRoutine(ctx);
+  }));
+  document.getElementById('trainThisDayBtn')?.addEventListener('click', () => onOpenWorkout(selectedDayIdx));
+  document.getElementById('toggleAdvRoutine')?.addEventListener('click', () => {
+    ctx.setShowAdvanced(!showAdvanced); renderSimpleRoutine(ctx);
+  });
+  document.getElementById('saveAdvBtn')?.addEventListener('click', async () => {
+    p.weightKg = Math.max(30, Number(document.getElementById('profWeight').value) || 75);
+    p.heightCm = Math.max(120, Number(document.getElementById('profHeight').value) || 175);
+    p.age = Math.max(14, Number(document.getElementById('profAge').value) || 24);
+    p.sex = document.getElementById('profSex').value;
+    await saveState(); toast('Datos actualizados.'); renderSimpleRoutine(ctx);
+  });
+
+  mainEl.querySelectorAll('[data-swap-ex]').forEach((btn) => btn.addEventListener('click', () => {
+    const ei = Number(btn.dataset.swapEx);
+    const day = state.routine.days[selectedDayIdx];
+    const ex = day.exercises[ei];
+    const alts = getAlternatives(ex, state.profile);
+    openModal(`
+      <div class="row-between" style="margin-bottom:10px">
+        <strong>Cambiar "${esc(ex.n)}"</strong>
+        <button class="btn btn-sm btn-ghost" id="mClose">Cerrar</button>
+      </div>
+      <div class="picker-grid">
+        ${alts.map((a) => `
+          <button class="picker-card" data-pick-alt="${esc(a.id)}">
+            <img src="${exerciseImageUrl(a.id)}" alt="${esc(a.n)}" loading="lazy" onerror="this.style.visibility='hidden'">
+            <div class="pc-meta">
+              <div class="pc-name">${esc(a.n)}</div>
+              <div class="pc-sub">${esc(EQUIPMENT_LABELS[a.e] || a.e)}</div>
+            </div>
+          </button>
+        `).join('')}
+      </div>
+    `);
+    document.getElementById('mClose').addEventListener('click', closeModal);
+    modalRoot.querySelectorAll('[data-pick-alt]').forEach((b) => b.addEventListener('click', async () => {
+      const picked = CURATED_EXERCISES.find((x) => x.id === b.dataset.pickAlt);
+      if (picked) {
+        day.exercises[ei] = { ...ex, id: picked.id, n: picked.n, e: picked.e, m: picked.m, compound: picked.compound, rest: picked.rest, cardio: Boolean(picked.cardio) };
+        ctx.clearDraft(); await saveState(); toast(`Cambiado a ${picked.n}.`);
+      }
+      closeModal(); renderSimpleRoutine(ctx);
+    }));
+  }));
+}
+
+// ==================== NUTRICIÓN: 1 BUSCADOR + DRAG-TO-PLATE + ML/G ====================
+export function renderDragNutrition(ctx) {
+  const { mainEl, state, esc, saveState, toast, getTodayMeals, getDayNutritionTotals, plateState } = ctx;
+  const targets = computeTargets(state.profile);
+  const allFoods = [...FOODS_DB, ...(state.customFoods || [])];
+  const q = (plateState.query || '').trim().toLowerCase();
+  const matches = q
+    ? allFoods.filter((f) => f.name.toLowerCase().includes(q)).slice(0, 8)
+    : allFoods.filter((f) => ['arepa', 'chicken_breast', 'white_rice', 'eggs', 'black_beans', 'salad_mix', 'plantain_ripe', 'avocado'].includes(f.id));
+
+  // Cálculo exacto por porcentaje del plato (base plato estándar ≈ 450 g equivalentes)
+  const PLATE_REF_G = 450;
+  const usedPct = plateState.items.reduce((a, it) => a + (Number(it.pct) || 0), 0);
+  const remainPct = Math.max(0, 100 - usedPct);
+
+  const sauceMeta = SAUCE_TYPES.find((s) => s.id === plateState.sauceType) || SAUCE_TYPES[0];
+  const oilMl = Number(plateState.oilMl) || 0;
+  const sauceG = Number(plateState.sauceG) || 0;
+  const oilKcal = Math.round(oilMl * 8.3);
+  const oilFat = Math.round(oilMl * 0.92 * 10) / 10;
+  const sauceKcal = Math.round(sauceG * sauceMeta.kcalPerG);
+  const sauceFat = Math.round(sauceG * sauceMeta.fatPerG * 10) / 10;
+
+  let kcal = oilKcal + sauceKcal;
+  let p = 0; let c = 0; let g = oilFat + sauceFat; let f = 0;
+  const computedItems = plateState.items.map((it, idx) => {
+    const grams = Math.round(((it.pct || 0) / 100) * PLATE_REF_G);
+    const ratio = grams / 100;
+    const ik = Math.round((it.food.kcal || 0) * ratio);
+    const ip = Math.round((it.food.p || 0) * ratio * 10) / 10;
+    const ic = Math.round((it.food.c || 0) * ratio * 10) / 10;
+    const ig = Math.round((it.food.g || 0) * ratio * 10) / 10;
+    const ifi = Math.round((it.food.f || 0) * ratio * 10) / 10;
+    kcal += ik; p += ip; c += ic; g += ig; f += ifi;
+    return { ...it, grams, kcal: ik, p: ip, color: ING_COLORS[idx % ING_COLORS.length] };
+  });
+
+  const dayMeals = getTodayMeals();
+  const dayTotals = getDayNutritionTotals(todayISO());
+  const cookObj = COOK_TYPES.find((x) => x.id === plateState.cookId) || COOK_TYPES[1];
+
+  const tip = (() => {
+    if (!computedItems.length) return 'Busca un alimento y arrástralo (o tócalo) dentro del plato.';
+    if (oilMl >= 20) return `El aceite (${oilMl} ml) suma ~${oilKcal} kcal. Si buscas perder grasa, intenta bajarlo a 5–10 ml o usar plancha/airfryer.`;
+    if (p < 22) return `Proteína baja en este plato (${Math.round(p)} g). Arrastra pollo, huevo, atún o carne para equilibrarlo.`;
+    if (state.profile.goal === 'lose' && kcal > 650) return `Plato alto (${kcal} kcal) para pérdida de grasa. Reduce un poco los carbos o el aceite.`;
+    if (state.profile.goal === 'gain' && kcal < 450) return `Plato ligero (${kcal} kcal) para ganar masa. Sube un poco el % de carbohidrato.`;
+    return `Plato equilibrado: ${kcal} kcal · ${Math.round(p)} g de proteína.`;
+  })();
+
+  mainEl.innerHTML = `
+    <div class="view-header">
+      <div>
+        <div class="eyebrow">TWINS FIRE // PLATO INTERACTIVO</div>
+        <h1 class="view-title">Nutrición</h1>
+        <p class="view-sub">Meta hoy: ${Math.round(dayTotals.kcal)} / ${targets.kcal} kcal · ${Math.round(dayTotals.p)} / ${targets.proteinG} g P</p>
+      </div>
+      <select id="mealTypeSel" style="width:140px">
+        ${['Desayuno', 'Almuerzo', 'Cena', 'Snack'].map((m) => `<option ${plateState.mealType === m ? 'selected' : ''}>${m}</option>`).join('')}
+      </select>
+    </div>
+
+    <section class="card stack" style="max-width:740px;margin:0 auto 16px">
+      <!-- 1. Único buscador limpio -->
+      <div class="row" style="gap:8px;flex-wrap:nowrap">
+        <input id="nutQuery" placeholder="Busca un alimento (ej. arepa, pollo, ensalada)..." value="${esc(plateState.query)}" style="flex:1">
+        <button class="btn btn-sm btn-ghost" id="nutOffBtn">${plateState.offLoading ? '...' : 'Online'}</button>
+      </div>
+
+      <!-- Chips arrastrables (o 1 toque en móvil) -->
+      <div class="drag-foods">
+        ${matches.map((fd) => `
+          <button class="drag-food" draggable="true" data-drag-food="${esc(fd.id)}" title="Arrástralo al plato o tócalo">
+            <span>+ ${esc(fd.name)}</span>
+          </button>
+        `).join('')}
+      </div>
+
+      ${plateState.offResults.length ? `
+        <div class="small muted">Open Food Facts (toca para agregar):</div>
+        <div class="drag-foods">
+          ${plateState.offResults.map((fd, i) => `
+            <button class="drag-food" style="border-color:rgba(207,160,110,0.55)" data-off-pick="${i}">+ ${esc(fd.name)} (${fd.kcal})</button>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      <!-- 2. El plato (dropzone + gráfico circular vivo) -->
+      <div class="plate-dropzone" id="plateDropzone">
+        ${renderDynamicPlateSVG(computedItems.map((it) => ({ name: it.food.name, pct: it.pct, color: it.color })))}
+        <div class="mono muted" style="margin-top:8px">
+          <strong style="color:var(--bone);font-size:18px">${kcal} kcal</strong> · P ${Math.round(p)}g · C ${Math.round(c)}g · G ${Math.round(g)}g
+        </div>
+        ${remainPct > 0 ? `<div class="small dim" style="margin-top:3px">Espacio libre en el plato: ${remainPct}% · Arrastra aquí o toca un alimento</div>` : `<div class="small" style="color:var(--amber);margin-top:3px">Plato al 100% — ajusta un slider si quieres añadir otro.</div>`}
+      </div>
+
+      <!-- 3. Sliders por ingrediente (respetan automáticamente el espacio restante!) -->
+      ${computedItems.length ? `
+        <div class="stack" style="gap:8px">
+          ${computedItems.map((it, idx) => {
+            const others = usedPct - it.pct;
+            const maxForThis = Math.max(it.pct, 100 - others);
+            return `
+              <div class="ing-row">
+                <div class="row-between">
+                  <div class="row" style="gap:8px">
+                    <span class="swatch" style="background:${it.color};border-radius:3px"></span>
+                    <strong>${esc(it.food.name)}</strong>
+                    <span class="small muted">~${it.grams} g · ${it.kcal} kcal</span>
+                  </div>
+                  <div class="row" style="gap:8px">
+                    <span class="mono" style="color:var(--bone)">${it.pct}%</span>
+                    <button class="btn btn-sm btn-ghost" data-rem-ing="${idx}" style="padding:3px 7px">✕</button>
+                  </div>
+                </div>
+                <input type="range" min="5" max="${maxForThis}" step="5" value="${it.pct}" data-ing-slider="${idx}">
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : ''}
+
+      <!-- 4. Cocción + Aceite (ml) + Salsas (g) exactos -->
+      <div class="stack" style="gap:10px;padding-top:10px;border-top:1px solid var(--border)">
+        <div>
+          <div class="kpi-label" style="margin-bottom:6px">Cómo fue cocinado</div>
+          <div class="row" style="gap:6px">
+            ${COOK_TYPES.map((ck) => `<button class="chip ${plateState.cookId === ck.id ? 'active' : ''}" data-cook="${ck.id}">${ck.label}</button>`).join('')}
+          </div>
+        </div>
+        <div class="grid-2" style="gap:12px">
+          <div class="ing-row">
+            <div class="row-between">
+              <span class="small muted">Aceite</span>
+              <span class="mono"><strong>${oilMl} ml</strong> · ${oilKcal} kcal</span>
+            </div>
+            <input type="range" id="oilMlSlider" min="0" max="60" step="5" value="${oilMl}">
+          </div>
+          <div class="ing-row">
+            <div class="row-between">
+              <select id="sauceTypeSel" style="width:auto;padding:3px 6px;font-size:11.5px;border-color:transparent;background:transparent">
+                ${SAUCE_TYPES.map((s) => `<option value="${s.id}" ${plateState.sauceType === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
+              </select>
+              <span class="mono"><strong>${sauceG} g</strong> · ${sauceKcal} kcal</span>
+            </div>
+            <input type="range" id="sauceGSlider" min="0" max="80" step="5" value="${sauceG}">
+          </div>
+        </div>
+      </div>
+
+      <div class="advice-item" style="border-left-color:var(--crimson-bright)">${esc(tip)}</div>
+
+      <div class="row">
+        <button class="btn btn-primary" style="flex:1" id="saveDragPlate">Guardar plato (${kcal} kcal)</button>
+        <button class="btn btn-ghost" id="clearDragPlate">Limpiar</button>
+      </div>
+    </section>
+
+    ${dayMeals.length ? `
+      <section class="card stack" style="max-width:740px;margin:0 auto">
+        <div class="card-title"><span>Comidas de hoy</span><span class="small muted">${Math.round(dayTotals.kcal)} kcal</span></div>
+        ${dayMeals.slice().reverse().map((m) => `
+          <div class="list-item">
+            <div>
+              <strong>${esc(m.mealType)}</strong> <span class="small dim">· ${esc(m.cookName || '')}</span>
+              <div class="small muted">${(m.items || []).map((i) => `${esc(i.name)} (${i.portionLabel})`).join(', ')}</div>
+            </div>
+            <div class="row" style="gap:6px">
+              <span class="badge amber">${m.kcal} kcal</span>
+              <button class="btn btn-sm btn-ghost" data-del-meal="${esc(m.id)}">✕</button>
+            </div>
+          </div>
+        `).join('')}
+      </section>
+    ` : ''}
+  `;
+
+  const addFoodToPlate = (food) => {
+    const used = plateState.items.reduce((a, it) => a + (Number(it.pct) || 0), 0);
+    const rem = 100 - used;
+    if (rem <= 0) return toast('El plato ya está al 100%. Baja un slider para añadir otro ingrediente.');
+    if (plateState.items.some((it) => it.food.id === food.id)) return toast(`${food.name} ya está en el plato.`);
+    const give = Math.min(35, rem);
+    const snap = Math.max(5, Math.round(give / 5) * 5);
+    plateState.items.push({ food, pct: Math.min(snap, rem) });
+    renderDragNutrition(ctx);
+  };
+
+  // Search input
+  document.getElementById('nutQuery')?.addEventListener('input', (e) => {
+    plateState.query = e.target.value;
+    const caret = e.target.selectionStart;
+    renderDragNutrition(ctx);
+    const inp = document.getElementById('nutQuery');
+    inp?.focus(); inp?.setSelectionRange(caret, caret);
+  });
+
+  // Open Food Facts search
+  document.getElementById('nutOffBtn')?.addEventListener('click', async () => {
+    if ((plateState.query || '').trim().length < 2) return toast('Escribe al menos 2 letras.');
+    plateState.offLoading = true; renderDragNutrition(ctx);
+    try {
+      plateState.offResults = await searchOpenFoodFacts(plateState.query);
+      if (!plateState.offResults.length) toast('Sin resultados en Open Food Facts.');
+    } catch { toast('Sin conexión a Open Food Facts.'); }
+    finally { plateState.offLoading = false; renderDragNutrition(ctx); }
+  });
+
+  mainEl.querySelectorAll('[data-off-pick]').forEach((b) => b.addEventListener('click', async () => {
+    const f = plateState.offResults[Number(b.dataset.offPick)];
+    if (!f) return;
+    if (!state.customFoods.some((x) => x.id === f.id)) state.customFoods.unshift(f);
+    plateState.offResults = [];
+    await saveState();
+    addFoodToPlate(f);
+  }));
+
+  // Click OR Drag onto plate!
+  const dropzone = document.getElementById('plateDropzone');
+  mainEl.querySelectorAll('[data-drag-food]').forEach((el) => {
+    const fid = el.dataset.dragFood;
+    el.addEventListener('click', () => {
+      const f = allFoods.find((x) => x.id === fid);
+      if (f) addFoodToPlate(f);
+    });
+    el.addEventListener('dragstart', (ev) => {
+      ev.dataTransfer?.setData('text/plain', fid);
+    });
+  });
+
+  if (dropzone) {
+    dropzone.addEventListener('dragover', (ev) => { ev.preventDefault(); dropzone.classList.add('over'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('over'));
+    dropzone.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      dropzone.classList.remove('over');
+      const fid = ev.dataTransfer?.getData('text/plain');
+      const f = allFoods.find((x) => x.id === fid);
+      if (f) addFoodToPlate(f);
+    });
+  }
+
+  // Ingredient sliders (strictly bounded by remaining plate space!)
+  mainEl.querySelectorAll('[data-ing-slider]').forEach((sl) => {
+    sl.addEventListener('input', (e) => {
+      const idx = Number(sl.dataset.ingSlider);
+      const others = plateState.items.reduce((a, it, i) => (i === idx ? a : a + it.pct), 0);
+      plateState.items[idx].pct = Math.min(100 - others, Math.max(5, Number(e.target.value)));
+    });
+    sl.addEventListener('change', () => renderDragNutrition(ctx));
+  });
+
+  mainEl.querySelectorAll('[data-rem-ing]').forEach((b) => b.addEventListener('click', () => {
+    plateState.items.splice(Number(b.dataset.remIng), 1);
+    renderDragNutrition(ctx);
+  }));
+
+  document.getElementById('mealTypeSel')?.addEventListener('change', (e) => { plateState.mealType = e.target.value; });
+  mainEl.querySelectorAll('[data-cook]').forEach((b) => b.addEventListener('click', () => { plateState.cookId = b.dataset.cook; renderDragNutrition(ctx); }));
+  // Oil & Sauce live DOM readout during drag, redraw on release for buttery 60fps sliding!
+  document.getElementById('oilMlSlider')?.addEventListener('input', (e) => {
+    plateState.oilMl = Number(e.target.value);
+    const lbl = e.target.previousElementSibling?.querySelector('.mono');
+    if (lbl) lbl.innerHTML = `<strong>${plateState.oilMl} ml</strong> · ${Math.round(plateState.oilMl * 8.3)} kcal`;
+  });
+  document.getElementById('oilMlSlider')?.addEventListener('change', () => renderDragNutrition(ctx));
+  document.getElementById('sauceGSlider')?.addEventListener('input', (e) => {
+    plateState.sauceG = Number(e.target.value);
+    const lbl = e.target.previousElementSibling?.querySelector('.mono');
+    if (lbl) lbl.innerHTML = `<strong>${plateState.sauceG} g</strong> · ${Math.round(plateState.sauceG * sauceMeta.kcalPerG)} kcal`;
+  });
+  document.getElementById('sauceGSlider')?.addEventListener('change', () => renderDragNutrition(ctx));
+  document.getElementById('sauceTypeSel')?.addEventListener('change', (e) => { plateState.sauceType = e.target.value; renderDragNutrition(ctx); });
+
+  document.getElementById('clearDragPlate')?.addEventListener('click', () => {
+    plateState.items = []; plateState.oilMl = 0; plateState.sauceG = 0; renderDragNutrition(ctx);
+  });
+
+  document.getElementById('saveDragPlate')?.addEventListener('click', async () => {
+    if (!computedItems.length) return toast('Arrastra o toca al menos un alimento para armar tu plato.');
+    state.meals.push({
+      id: 'm_' + Date.now().toString(36),
+      date: todayISO(),
+      mealType: plateState.mealType,
+      cookingId: cookObj.id,
+      cookName: `${cookObj.label}${oilMl ? ` · ${oilMl}ml aceite` : ''}${sauceG ? ` · ${sauceG}g salsa` : ''}`,
+      kcal: Math.round(kcal),
+      p: Math.round(p * 10) / 10,
+      c: Math.round(c * 10) / 10,
+      g: Math.round(g * 10) / 10,
+      f: Math.round(f * 10) / 10,
+      shares: { protein: 0.33, carb: 0.33, veg: 0.34 },
+      items: computedItems.map((i) => ({ name: i.food.name, portionLabel: `${i.pct}% (~${i.grams}g)`, grams: i.grams, kcal: i.kcal, p: i.p })),
+      updatedAt: new Date().toISOString()
+    });
+    plateState.items = []; plateState.oilMl = 0; plateState.sauceG = 0; plateState.query = '';
+    await saveState();
+    toast(`Plato guardado (${Math.round(kcal)} kcal).`);
+    renderDragNutrition(ctx);
+  });
+
+  mainEl.querySelectorAll('[data-del-meal]').forEach((b) => b.addEventListener('click', async () => {
+    state.meals = state.meals.filter((m) => m.id !== b.dataset.delMeal);
+    await saveState(); renderDragNutrition(ctx);
+  }));
+}

@@ -1,0 +1,199 @@
+// Adaptador real Supabase (Auth + Sync PC↔Android + Ligas privadas).
+// Lazy-loaded solo cuando el usuario introduce su Project URL + Anon Key (0 KB en modo local).
+
+let client = null;
+let loadedKey = '';
+
+export function isConfigured(cloud) {
+  return Boolean(cloud && cloud.url && cloud.anonKey && cloud.url.startsWith('https://'));
+}
+
+async function getClient(cloud) {
+  if (!isConfigured(cloud)) throw new Error('Supabase no está configurado aún.');
+  const sig = `${cloud.url}|${cloud.anonKey}`;
+  if (client && loadedKey === sig) return client;
+  const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+  client = createClient(cloud.url.trim(), cloud.anonKey.trim(), {
+    auth: { persistSession: true, autoRefreshToken: true }
+  });
+  loadedKey = sig;
+  return client;
+}
+
+export async function getSession(cloud) {
+  if (!isConfigured(cloud)) return null;
+  const sb = await getClient(cloud);
+  const { data } = await sb.auth.getSession();
+  return data.session || null;
+}
+
+export async function signUp(cloud, email, password, displayName) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.auth.signUp({
+    email: email.trim(),
+    password,
+    options: { data: { display_name: displayName || 'Agente' } }
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function signIn(cloud, email, password) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+  if (error) throw error;
+  return data;
+}
+
+export async function signOut(cloud) {
+  const sb = await getClient(cloud);
+  await sb.auth.signOut();
+}
+
+export async function syncAll(state, streak) {
+  const sb = await getClient(state.cloud);
+  const { data: sessionData } = await sb.auth.getSession();
+  const user = sessionData.session?.user;
+  if (!user) throw new Error('Inicia sesión para sincronizar.');
+
+  // 1. Perfil
+  {
+    const { error } = await sb.from('profiles').upsert({
+      id: user.id,
+      display_name: state.profile.name || 'Agente',
+      weight_kg: Number(state.profile.weightKg) || 75,
+      goal: state.profile.goal || 'recomp',
+      streak_days: streak || 0,
+      updated_at: new Date().toISOString()
+    });
+    if (error) throw error;
+  }
+
+  // 2. Push rutina
+  if (state.routine) {
+    const { error } = await sb.from('routines').upsert({
+      user_id: user.id,
+      payload: state.routine,
+      updated_at: new Date().toISOString()
+    });
+    if (error) throw error;
+  }
+
+  // 3. Push workouts (últimos 120)
+  if (state.workouts.length) {
+    const rows = state.workouts.slice(-120).map((w) => ({
+      id: w.id,
+      user_id: user.id,
+      date: w.date,
+      label: w.label || 'Sesión',
+      duration_min: Math.round(w.durationMin || 0),
+      total_volume: Math.round((w.totalVolume || 0) * 10) / 10,
+      cardio_min: Math.round(w.cardioMin || 0),
+      sets_completed: w.setsCompleted || 0,
+      exercises: w.exercises || [],
+      updated_at: w.updatedAt || new Date().toISOString()
+    }));
+    const { error } = await sb.from('workouts').upsert(rows);
+    if (error) throw error;
+  }
+
+  // 4. Push meals (últimas 200)
+  if (state.meals.length) {
+    const mRows = state.meals.slice(-200).map((m) => ({
+      id: m.id,
+      user_id: user.id,
+      date: m.date,
+      meal_type: m.mealType || 'Comida',
+      kcal: Math.round(m.kcal || 0),
+      protein_g: Math.round((m.p || 0) * 10) / 10,
+      carbs_g: Math.round((m.c || 0) * 10) / 10,
+      fat_g: Math.round((m.g || 0) * 10) / 10,
+      payload: m,
+      updated_at: m.updatedAt || new Date().toISOString()
+    }));
+    const { error } = await sb.from('meals').upsert(mRows);
+    if (error) throw error;
+  }
+
+  // 5. Pull merge workouts & meals desde otros dispositivos (Android ↔ PC)
+  const { data: remoteW, error: wErr } = await sb.from('workouts').select('*').order('date', { ascending: true }).limit(200);
+  if (wErr) throw wErr;
+  const wMap = new Map(state.workouts.map((w) => [w.id, w]));
+  for (const rw of remoteW || []) {
+    const local = wMap.get(rw.id);
+    if (!local || (rw.updated_at && (!local.updatedAt || rw.updated_at > local.updatedAt))) {
+      wMap.set(rw.id, {
+        id: rw.id,
+        date: rw.date,
+        label: rw.label,
+        durationMin: rw.duration_min,
+        totalVolume: Number(rw.total_volume) || 0,
+        cardioMin: rw.cardio_min || 0,
+        setsCompleted: rw.sets_completed || 0,
+        exercises: rw.exercises || [],
+        updatedAt: rw.updated_at
+      });
+    }
+  }
+
+  const { data: remoteM, error: mErr } = await sb.from('meals').select('*').order('date', { ascending: true }).limit(300);
+  if (mErr) throw mErr;
+  const mMap = new Map(state.meals.map((m) => [m.id, m]));
+  for (const rm of remoteM || []) {
+    const local = mMap.get(rm.id);
+    if (!local || (rm.updated_at && (!local.updatedAt || rm.updated_at > local.updatedAt))) {
+      mMap.set(rm.id, rm.payload || {
+        id: rm.id,
+        date: rm.date,
+        mealType: rm.meal_type,
+        kcal: rm.kcal,
+        p: Number(rm.protein_g) || 0,
+        c: Number(rm.carbs_g) || 0,
+        g: Number(rm.fat_g) || 0,
+        items: [],
+        updatedAt: rm.updated_at
+      });
+    }
+  }
+
+  const { data: remoteR, error: rErr } = await sb.from('routines').select('payload,updated_at').maybeSingle();
+  if (rErr) throw rErr;
+  const mergedRoutine = (!state.routine || (remoteR && remoteR.updated_at && (!state.routine.createdAt || remoteR.updated_at > state.routine.createdAt)))
+    ? (remoteR?.payload || state.routine)
+    : state.routine;
+
+  return {
+    workouts: [...wMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
+    meals: [...mMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
+    routine: mergedRoutine,
+    lastSync: new Date().toISOString()
+  };
+}
+
+export async function listMyLeagues(cloud) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.from('leagues').select('*').order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function createLeague(cloud, name) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.rpc('create_league', { p_name: name });
+  if (error) throw error;
+  return data;
+}
+
+export async function joinLeagueByCode(cloud, code) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.rpc('join_league_by_code', { p_code: code });
+  if (error) throw error;
+  return data;
+}
+
+export async function getLeaderboard(cloud, leagueId, days = 7) {
+  const sb = await getClient(cloud);
+  const { data, error } = await sb.rpc('get_league_leaderboard', { p_league_id: leagueId, p_days: days });
+  if (error) throw error;
+  return data || [];
+}
