@@ -67,7 +67,7 @@ html, body {
   pointer-events: none;
 }
 
-.app-shell { display: flex; min-height: 100vh; }
+.app-shell { display: flex; min-height: 100svh; min-height: 100dvh; }
 
 /* Sidebar Desktop — sharp architectural column */
 .sidebar {

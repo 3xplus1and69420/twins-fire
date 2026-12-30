@@ -1,0 +1,180 @@
+/* =====================================================================
+   TwinFire Design Tokens — Híbrido iOS Nativo + Notion Minimal
+   Principios: 2 niveles de superficie, cero neón, hairline 1px, tabular-nums
+   Contrastes verificados WCAG AA (Light #666562 = 5.43:1; Dark >= 6.45:1)
+   ===================================================================== */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Superficies Notion Light */
+  --bg-grouped: #FFFFFF;
+  --bg-card: #F7F7F5;
+  --bg-elevated: #FFFFFF;
+  --bg-hover: #EFEFED;
+  --bg-glass-bar: rgba(255, 255, 255, 0.84);
+
+  /* Bordes 1px finos */
+  --border-hairline: #E9E9E7;
+  --border-strong: #DADAD6;
+
+  /* Texto */
+  --text-primary: #37352F;
+  --text-secondary: #666562;      /* AA 5.43:1 sobre #F7F7F5 */
+  --text-icon: #787774;           /* Solo iconos / metadata grande (>=3:1) */
+  --text-disabled: #9B9A97;       /* Solo placeholders / disabled */
+
+  /* Botón primario y acento único discreto */
+  --accent-primary: #37352F;
+  --accent-primary-hover: #2C2A25;
+  --accent-on-primary: #FFFFFF;
+  --accent-subtle: rgba(55, 53, 47, 0.08);
+  --accent-text: #37352F;
+  --focus-ring: rgba(55, 53, 47, 0.45);
+
+  /* Estados semánticos desaturados (uso mínimo: descanso, PR, alerta) */
+  --state-rest: #5E6B78;
+  --state-rest-bg: rgba(94, 107, 120, 0.10);
+  --state-pr: #4D6B59;
+  --state-pr-bg: rgba(77, 107, 89, 0.11);
+  --state-warn: #8B6B43;
+  --state-warn-bg: rgba(139, 107, 67, 0.11);
+  --state-alert: #9A4A43;
+  --state-alert-bg: rgba(154, 74, 67, 0.10);
+
+  /* Elevación mínima exclusiva de sheets y orbe */
+  --shadow-sheet: 0 12px 32px rgba(15, 15, 15, 0.10);
+  --shadow-orb: 0 4px 16px rgba(15, 15, 15, 0.14);
+
+  /* Aliases compatibles con estilos heredados */
+  --bg-deep: var(--bg-grouped);
+  --bg-surface: var(--bg-card);
+  --text: var(--text-primary);
+  --text-muted: var(--text-secondary);
+  --text-dim: var(--text-icon);
+  --bone: var(--text-primary);
+  --platinum: var(--text-secondary);
+  --border: var(--border-hairline);
+  --crimson: var(--accent-primary);
+  --crimson-bright: var(--accent-primary);
+  --border-crimson: var(--border-strong);
+  --oxblood: var(--bg-hover);
+  --amber: var(--state-warn);
+  --sage: var(--state-pr);
+  --shadow: none;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Superficies Notion Dark */
+  --bg-grouped: #191919;
+  --bg-card: #202020;
+  --bg-elevated: #252525;
+  --bg-hover: #2F2F2F;
+  --bg-glass-bar: rgba(25, 25, 25, 0.84);
+
+  /* Bordes 1px finos */
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+
+  /* Texto */
+  --text-primary: rgba(255, 255, 255, 0.90);
+  --text-secondary: rgba(255, 255, 255, 0.64);
+  --text-icon: rgba(255, 255, 255, 0.60);
+  --text-disabled: rgba(255, 255, 255, 0.40);
+
+  /* Botón primario y acento único discreto */
+  --accent-primary: #EFEFEF;
+  --accent-primary-hover: #FFFFFF;
+  --accent-on-primary: #191919;
+  --accent-subtle: rgba(255, 255, 255, 0.08);
+  --accent-text: #EFEFEF;
+  --focus-ring: rgba(239, 239, 239, 0.55);
+
+  /* Estados semánticos desaturados */
+  --state-rest: #9AA9B8;
+  --state-rest-bg: rgba(154, 169, 184, 0.13);
+  --state-pr: #91B39E;
+  --state-pr-bg: rgba(145, 179, 158, 0.13);
+  --state-warn: #CBB088;
+  --state-warn-bg: rgba(203, 176, 136, 0.13);
+  --state-alert: #CF8880;
+  --state-alert-bg: rgba(207, 136, 128, 0.13);
+
+  /* Elevación sutil */
+  --shadow-sheet: 0 16px 40px rgba(0, 0, 0, 0.42);
+  --shadow-orb: 0 6px 20px rgba(0, 0, 0, 0.36);
+
+  /* Aliases compatibles */
+  --bg-deep: var(--bg-grouped);
+  --bg-surface: var(--bg-card);
+  --text: var(--text-primary);
+  --text-muted: var(--text-secondary);
+  --text-dim: var(--text-icon);
+  --bone: var(--text-primary);
+  --platinum: var(--text-secondary);
+  --border: var(--border-hairline);
+  --crimson: var(--accent-primary);
+  --crimson-bright: var(--accent-primary);
+  --border-crimson: var(--border-strong);
+  --oxblood: var(--bg-hover);
+  --amber: var(--state-warn);
+  --sage: var(--state-pr);
+  --shadow: none;
+}
+
+:root {
+  /* Tipografía iOS nativa + Inter para Android/PC */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+               "Inter", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter",
+                  system-ui, sans-serif;
+  --font: var(--font-sans);
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --font-features: "cv02", "cv03", "cv04", "cv11";
+
+  /* Escala tipográfica compacta estilo iOS */
+  --type-large-title: 1.75rem;   /* 28px */
+  --type-title-1:     1.375rem;  /* 22px */
+  --type-title-2:     1.125rem;  /* 18px */
+  --type-title-3:     1.0rem;    /* 16px */
+  --type-headline:    0.9375rem; /* 15px */
+  --type-body:        0.9375rem; /* 15px */
+  --type-subhead:     0.8125rem; /* 13px */
+  --type-caption:     0.75rem;   /* 12px */
+
+  /* Radios consistentes (10px–16px según jerarquía) */
+  --radius-control: 10px;
+  --radius-block:   12px;
+  --radius-card:    16px;
+  --radius-sheet:   16px;
+  --radius-pill:    999px;
+  --radius:         16px;
+  --radius-sm:      10px;
+
+  /* Grilla 4px */
+  --space-1: 4px;   --space-2: 8px;   --space-3: 12px;  --space-4: 16px;
+  --space-5: 20px;  --space-6: 24px;  --space-8: 32px;  --space-10: 40px;
+
+  /* Iconografía y targets */
+  --icon-stroke: 1.6;
+  --touch-min: 44px;
+
+  /* Layout + safe areas + 100dvh */
+  --sidebar-w: 232px;
+  --bottom-h: 58px;
+  --max-content-w: 1040px;
+  --backdrop-blur: 18px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  /* Movimiento tipo spring iOS (180–280ms) */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 180ms;
+  --dur-mid: 240ms;
+  --dur-sheet: 280ms;
+}

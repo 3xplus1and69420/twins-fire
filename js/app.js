@@ -13,6 +13,8 @@ import { renderEquipmentDiagramSVG } from './diagrams.js';
 import { identifyMachineWithGemini } from './machine-lens.js';
 import { renderAuthGate, renderAccessStatusGate, renderAdminView } from './auth-admin.js';
 import { buildOnboardingDraft, applyOnboardingToProfile, renderOnboardingScreen } from './onboarding.js';
+import { initVoiceOrb } from './voice/voice-orb-ui.js';
+import { applyWorkoutProposal, resolveExerciseByNameOrId } from './voice/coach-tools.js';
 import * as cloud from './cloud.js';
 
 const mainEl = document.getElementById('mainView');
@@ -54,6 +56,7 @@ let adminLoading = false;
 let syncTimer = null;
 let onboardingStep = 0;
 let onboardingDraft = null;
+let voiceOrb = null;
 let myLeagues = [];
 let activeLeagueId = '';
 let leagueBoard = [];
@@ -126,7 +129,7 @@ async function persistDraft() {
 function applyTheme() {
   const theme = state.ui?.theme === 'light' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', theme);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f4f2ef' : '#0b0d10');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#FFFFFF' : '#191919');
 }
 
 function downloadFile(name, content, type) {
@@ -162,14 +165,7 @@ async function saveState(opts = {}) {
 }
 
 function applyGlassOpacity() {
-  const op = Math.min(0.84, Math.max(0.28, Number(state.profile.glassOpacity) || 0.44));
-  if (state.ui?.theme === 'light') {
-    document.documentElement.style.setProperty('--bg-surface', `rgba(255, 255, 255, ${Math.min(0.95, op + 0.35)})`);
-    document.documentElement.style.setProperty('--bg-card', `rgba(255, 255, 255, ${Math.min(0.95, op + 0.35)})`);
-  } else {
-    document.documentElement.style.setProperty('--bg-surface', `rgba(19, 22, 28, ${op})`);
-    document.documentElement.style.setProperty('--bg-card', `rgba(19, 22, 28, ${op})`);
-  }
+  // Superficies sólidas iOS + Notion definidas en styles/tokens.css (2 niveles puros sin tinte azul)
 }
 
 function updateSyncBadge() {
@@ -2120,8 +2116,8 @@ function renderSettings() {
         </label>
         <label class="field">Tema
           <select id="setTheme">
-            <option value="dark" ${(state.ui?.theme || 'dark') === 'dark' ? 'selected' : ''}>Oscuro Grafito</option>
-            <option value="light" ${state.ui?.theme === 'light' ? 'selected' : ''}>Claro (WCAG AA)</option>
+            <option value="dark" ${(state.ui?.theme || 'dark') === 'dark' ? 'selected' : ''}>Oscuro (Notion)</option>
+            <option value="light" ${state.ui?.theme === 'light' ? 'selected' : ''}>Claro (Notion)</option>
           </select>
         </label>
         <div class="row" style="gap:10px">
@@ -2462,6 +2458,7 @@ function openOnboarding(startStep = 0) {
         authGateEl.innerHTML = '';
         document.body.classList.remove('auth-locked');
         toggleAdminNav();
+        ensureVoiceOrb();
         render();
         toast('Puedes completarlo cuando quieras desde Ajustes.');
       },
@@ -2475,6 +2472,7 @@ function openOnboarding(startStep = 0) {
         authGateEl.innerHTML = '';
         document.body.classList.remove('auth-locked');
         toggleAdminNav();
+        ensureVoiceOrb();
         currentView = 'home';
         document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === 'home'));
         render();
@@ -2523,7 +2521,68 @@ async function enterAuthenticatedApp() {
   document.body.classList.remove('auth-locked');
   toggleAdminNav();
   updateSyncBadge();
+  ensureVoiceOrb();
   render();
+}
+
+function ensureVoiceOrb() {
+  if (voiceOrb) return;
+  voiceOrb = initVoiceOrb({
+    getToken: () => cloud.getAccessToken(state.cloud).catch(() => ''),
+    esc,
+    toast,
+    bridge: {
+      getState: () => state,
+      applyProposal: async (proposal) => {
+        const res = applyWorkoutProposal(state, proposal);
+        if (!res.applied) return;
+        await saveState();
+        render();
+        toast(`Ajuste aplicado: ${proposal.summary}`, async () => {
+          state.routine = res.prevRoutine;
+          await saveState();
+          render();
+          toast('Ajuste deshecho.');
+        });
+      },
+      onLogSetOrNote: async (args) => {
+        const ex = resolveExerciseByNameOrId(args.exercise) || {
+          id: args.exercise.toLowerCase().replace(/\s+/g, '_'),
+          n: args.exercise, e: 'dumbbell', m: 'chest', pat: 'push_h'
+        };
+        const draft = ensureWorkoutDraft(todayDayIndex());
+        const prevSnap = JSON.parse(JSON.stringify(draft));
+        let item = draft.exercises.find((e) => e.id === ex.id);
+        if (!item) {
+          item = { id: ex.id, n: ex.n, e: ex.e, m: ex.m, pat: ex.pat, sets: [] };
+          draft.exercises.push(item);
+        }
+        const newSet = normalizeSet({
+          type: args.set_mode === 'note_only' ? 'reps-load' : args.set_mode,
+          weight: args.weight ?? 0,
+          reps: args.reps ?? 0,
+          holdSec: args.hold_sec,
+          rounds: args.rounds,
+          rpe: args.rpe ?? null,
+          note: args.notes || '',
+          done: args.set_mode !== 'note_only'
+        }, item);
+        item.sets.push(newSet);
+        await persistDraft();
+        if (args.start_rest_timer_sec && args.start_rest_timer_sec > 0) {
+          startRestTimer(args.start_rest_timer_sec);
+        }
+        if (currentView === 'workout') renderWorkout();
+        toast(`Registrado por voz: ${ex.n}`, async () => {
+          workoutDraft = prevSnap;
+          await persistDraft();
+          if (currentView === 'workout') renderWorkout();
+          toast('Registro deshecho.');
+        });
+        return { saved: true, exercise: ex.n, set: newSet, undo_available: true };
+      }
+    }
+  });
 }
 
 async function verifyAccessAndBoot() {
@@ -2566,6 +2625,7 @@ async function verifyAccessAndBoot() {
 
 async function handleLogout() {
   if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+  try { voiceOrb?.close(); } catch {}
   try { await cloud.signOut(state.cloud); } catch {}
   try { await cancelTimer(); } catch {}
   cloudSession = null;

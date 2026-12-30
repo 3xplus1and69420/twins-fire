@@ -1,0 +1,145 @@
+[
+  {
+    "id": "hypertrophy_volume",
+    "domain": "hypertrophy",
+    "pathologies": [],
+    "title": "Volumen semanal para hipertrofia",
+    "keywords": ["volumen", "series", "semanales", "hipertrofia", "crecer", "masa", "musculo", "volume", "sets", "hypertrophy"],
+    "summary": "A partir de 10 o más series efectivas por grupo muscular por semana se observa mayor hipertrofia que con volúmenes mínimos (menos de 5 series), cuidando la fatiga acumulada.",
+    "spoken": "La evidencia respalda trabajar desde unas diez series efectivas por músculo a la semana, repartidas para no acumular fatiga innecesaria.",
+    "source": "PubMed · Schoenfeld, Ogborn & Krieger (2017, J. Sports Sci.)",
+    "portal": "https://pubmed.ncbi.nlm.nih.gov/"
+  },
+  {
+    "id": "hypertrophy_frequency",
+    "domain": "hypertrophy",
+    "pathologies": [],
+    "title": "Frecuencia semanal de entrenamiento",
+    "keywords": ["frecuencia", "dias", "split", "full body", "torso pierna", "ppl", "veces", "semana", "frequency"],
+    "summary": "Cuando el volumen semanal total se equipara, la frecuencia no altera drásticamente la hipertrofia; sin embargo, repartir el trabajo en 2 o 3 sesiones semanales mejora la calidad de cada serie y gestiona mejor la fatiga.",
+    "spoken": "Si igualas el volumen semanal, entrenar cada músculo dos veces por semana te permite rendir mejor en cada serie y recuperar con menos fatiga.",
+    "source": "PubMed · Schoenfeld, Grgic & Krieger (2019, J. Sports Sci.)",
+    "portal": "https://pubmed.ncbi.nlm.nih.gov/"
+  },
+  {
+    "id": "load_and_rir",
+    "domain": "strength",
+    "pathologies": [],
+    "title": "Cargas, repeticiones y proximidad al fallo (RIR)",
+    "keywords": ["carga", "peso", "repeticiones", "reps", "fallo", "rir", "rpe", "1rm", "fuerza", "descanso", "pausa"],
+    "summary": "La hipertrofia ocurre en un espectro amplio de cargas (30%–80%+ 1RM) si la serie termina cerca del fallo (0–3 RIR). En revisiones en SciELO/BVS, el rango práctico habitual es 60%–80% 1RM, 6–12 reps y 2–3 min de descanso en básicos multiarticulares. Para fuerza máxima prioriza cargas altas dejando 2–3 reps en reserva.",
+    "spoken": "Puedes ganar músculo entre seis y doce repeticiones dejando una o dos en reserva, y descansar dos minutos en ejercicios grandes para cuidar la técnica.",
+    "source": "PubMed · Schoenfeld et al. (2017, J. Strength Cond. Res.) / SciELO & BVS",
+    "portal": "https://scielo.org/es/"
+  },
+  {
+    "id": "ops_activity_guidelines",
+    "domain": "endurance",
+    "pathologies": [],
+    "title": "Directrices de actividad física para adultos (OPS / OMS)",
+    "keywords": ["oms", "ops", "paho", "aerobico", "cardio", "minutos", "semana", "salud", "sedentarismo", "adultos", "caminar"],
+    "summary": "Los adultos deberían acumular 150–300 min/semana de actividad aeróbica moderada (o 75–150 min vigorosa), realizar fortalecimiento muscular de grandes grupos 2 o más días por semana y limitar el tiempo sedentario.",
+    "spoken": "Las guías de la OPS recomiendan al menos dos días de fuerza global y entre ciento cincuenta y trescientos minutos de cardio moderado a la semana.",
+    "source": "OPS / OMS (PAHO) — Actividad física",
+    "portal": "https://www.paho.org/es/temas/actividad-fisica"
+  },
+  {
+    "id": "jump_rope_meta",
+    "domain": "fat_loss",
+    "pathologies": [],
+    "title": "Saltar la cuerda: aptitud cardiorrespiratoria y grasa",
+    "keywords": ["cuerda", "saltar", "comba", "soga", "jump rope", "hiit", "cardio", "grasa", "definicion", "bajar", "vo2"],
+    "summary": "Revisiones sistemáticas y metaanálisis muestran que el entrenamiento con cuerda de saltar mejora significativamente la capacidad cardiorrespiratoria (VO2max), composición corporal (reducción de grasa e IMC) y fuerza funcional, siendo muy eficiente en bloques interválicos cortos.",
+    "spoken": "Saltar la cuerda en intervalos cortos mejora tu capacidad aeróbica y ayuda a reducir grasa corporal con muy poco tiempo y equipo.",
+    "source": "PubMed · J. Sports Sci. (metaanálisis Jump Rope Training)",
+    "portal": "https://pubmed.ncbi.nlm.nih.gov/"
+  },
+  {
+    "id": "hypertension_clinical",
+    "domain": "clinical_safety",
+    "pathologies": ["hta", "cardiac"],
+    "title": "Hipertensión arterial y cardiopatía: fuerza segura",
+    "keywords": ["hipertension", "tension", "presion", "hta", "corazon", "cardiopatia", "arritmia", "valsalva", "respirar", "mareo", "pecho"],
+    "summary": "El ejercicio de fuerza moderado (50%–70% 1RM, 10–15 reps, 2–3 series, descansos ≥90–120 s) combinado con aeróbico ayuda a reducir la presión en reposo. Es obligatorio evitar la maniobra de Valsalva (no contener la respiración; exhalar al esforzarse) y detener la sesión ante dolor torácico, disnea desproporcionada o mareo.",
+    "spoken": "Con tensión alta o condición cardíaca conviene usar pesos moderados entre diez y quince repeticiones, descansar al menos noventa segundos y exhalar siempre al levantar sin aguantar el aire.",
+    "source": "SciELO / LILACS · ACSM / AHA Guidelines",
+    "portal": "https://pesquisa.bvsalud.org/portal/?lang=es"
+  },
+  {
+    "id": "diabetes_clinical",
+    "domain": "clinical_safety",
+    "pathologies": ["diabetes"],
+    "title": "Diabetes mellitus y resistencia a la insulina",
+    "keywords": ["diabetes", "insulina", "glucosa", "azucar", "hba1c", "hipoglucemia", "metabolico", "tipo 2"],
+    "summary": "La modalidad combinada (fuerza en grandes grupos musculares + ejercicio aeróbico) produce los mayores beneficios sinérgicos sobre la sensibilidad a la insulina, captación periférica de glucosa y HbA1c. En usuarios de insulina o secretagogos conviene vigilar hipoglucemia aguda o tardía y descartar complicaciones vasculares avanzadas con su médico.",
+    "spoken": "Combinar fuerza en piernas y espalda con cardio regular mejora muchísimo la sensibilidad a la insulina; si usas medicación para la glucosa, vigila cómo te sientes antes y después.",
+    "source": "SciELO / LILACS · ACSM",
+    "portal": "https://scielo.org/es/"
+  },
+  {
+    "id": "lumbar_hernia_biomechanics",
+    "domain": "biomechanics",
+    "pathologies": ["hernia"],
+    "title": "Dolor lumbar y hernia discal: selección de ejercicios",
+    "keywords": ["lumbar", "espalda", "hernia", "discal", "ciatica", "columna", "peso muerto", "sentadilla", "hormigueo", "entumecimiento"],
+    "summary": "Ante sensibilidad lumbar o hernia discal conviene evitar cargas axiales pesadas y flexión lumbar bajo carga (peso muerto convencional, remo inclinado con barra sin apoyo, sentadilla trasera pesada), priorizando máquinas con respaldo, remos apoyados en pecho, prensa controlada y trabajo de estabilidad de core (dead bug, plancha). Entumecimiento irradiado o pérdida de fuerza son banderas rojas.",
+    "spoken": "Si hay molestia lumbar o hernia, quitamos cargas pesadas sobre la columna y cambiamos a máquinas con soporte o trabajo de core controlado. Si notas hormigueo hacia la pierna, conviene parar y consultar.",
+    "source": "Portal Regional BVS / SciELO · Biomecánica clínica",
+    "portal": "https://pesquisa.bvsalud.org/portal/?lang=es"
+  },
+  {
+    "id": "shoulder_pain_biomechanics",
+    "domain": "biomechanics",
+    "pathologies": ["arthritis"],
+    "title": "Molestia de hombro: alternativas seguras en empuje",
+    "keywords": ["hombro", "manguito", "pinzamiento", "dolor", "press", "hombros", "shoulder", "articular", "alternativa"],
+    "summary": "Ante molestia en hombro al empujar, conviene reducir rango molesto, sustituir press con barra o fondos profundos por press con mancuernas en agarre neutro o máquina guiada, controlar codos ligeramente hacia adentro y sumar trabajo escapular suave (face pull). Dolor agudo punzante o pérdida de fuerza requiere valoración médica.",
+    "spoken": "Si te molesta el hombro al empujar, mejor cambiar el press con barra por mancuernas con agarre neutro o máquina guiada y cuidar el rango. Si es un dolor punzante o te quita fuerza, detén el ejercicio y hazlo revisar.",
+    "source": "PubMed / Google Académico · Rehabilitación y biomecánica de hombro",
+    "portal": "https://scholar.google.es/"
+  },
+  {
+    "id": "knee_arthritis_biomechanics",
+    "domain": "biomechanics",
+    "pathologies": ["arthritis"],
+    "title": "Rodilla sensible y artrosis: bajo impacto",
+    "keywords": ["rodilla", "artrosis", "impacto", "saltar", "correr", "menisco", "cartilago", "eliptica", "bicicleta"],
+    "summary": "En rodilla sensible o artrosis, se priorizan movimientos guiados con carga progresiva sin dolor agudo y cardio de bajo impacto (elíptica, bicicleta estática, caminata controlada) frente a saltos o trote intenso. La cuerda de saltar debe sustituirse si genera molestia articular.",
+    "spoken": "Para proteger la rodilla conviene evitar saltos de alto impacto cuando duele y usar bicicleta estática, elíptica o ejercicios guiados sin molestia.",
+    "source": "OPS / BVS · Ejercicio terapéutico osteoarticular",
+    "portal": "https://pesquisa.bvsalud.org/portal/?lang=es"
+  },
+  {
+    "id": "sleep_stress_recovery",
+    "domain": "recovery",
+    "pathologies": [],
+    "title": "Sueño, estrés y ajuste de sesión del día",
+    "keywords": ["sueno", "dormi", "mal", "cansado", "fatiga", "estres", "recuperacion", "descansar", "deload", "poco tiempo"],
+    "summary": "Dormir mal (<6 h) o arrastrar estrés elevado reduce temporalmente la tolerancia al volumen y la recuperación neuromuscular. En días de baja energía conviene recortar 1–2 series accesorias, alejarse ligeramente del fallo (2–3 RIR) o ajustar la sesión a 25–35 min centrados en 3–4 básicos seguros antes que abandonar el hábito.",
+    "spoken": "Después de dormir mal, lo más inteligente es bajar un poco el volumen y alejarte del fallo hoy; una sesión corta de treinta minutos bien hecha mantiene tu progreso sin fundirte.",
+    "source": "PubMed / Google Académico · Recuperación y autorregulación",
+    "portal": "https://scholar.google.es/"
+  },
+  {
+    "id": "nutrition_protein_thirds",
+    "domain": "nutrition",
+    "pathologies": [],
+    "title": "Proteína y balance energético (Mifflin-St Jeor + Tercios)",
+    "keywords": ["proteina", "comida", "nutricion", "dieta", "calorias", "plato", "tercios", "adelgazar", "ganar", "macros"],
+    "summary": "La evidencia en recomposición y pérdida de grasa sugiere ~1.6–2.2 g de proteína/kg/día junto con entrenamiento de fuerza para preservar masa magra. Un déficit moderado (~300–500 kcal) o superávit controlado (~200–300 kcal) evita pérdida muscular o ganancia excesiva de grasa; la regla visual de los tercios facilita adherencia sin báscula.",
+    "spoken": "Para cuidar tu músculo apunta a cerca de uno punto seis a dos gramos de proteína por kilo al día, y usa la regla de los tercios para mantener un plato equilibrado sin complicarte.",
+    "source": "PubMed / SciELO · Nutrición deportiva basada en evidencia",
+    "portal": "https://pubmed.ncbi.nlm.nih.gov/"
+  },
+  {
+    "id": "asthma_safe_pacing",
+    "domain": "clinical_safety",
+    "pathologies": ["asthma"],
+    "title": "Asma y ritmo respiratorio progresivo",
+    "keywords": ["asma", "respiracion", "aire", "falta", "inhalador", "calentamiento", "sibilancias", "ahogo"],
+    "summary": "En personas con asma, un calentamiento progresivo de 5–10 min, pausas de al menos 75 s entre series y ritmo aeróbico gradual reducen el riesgo de broncoespasmo inducido por ejercicio. Si aparece disnea aguda o sibilancias persistentes, suspender y seguir el plan médico/inhalador.",
+    "spoken": "Con asma ayuda mucho calentar unos minutos de forma suave y descansar al menos setenta y cinco segundos entre series; si sientes falta de aire fuerte o pitos, frena y usa tu plan médico.",
+    "source": "BVS / LILACS · OPS",
+    "portal": "https://pesquisa.bvsalud.org/portal/?lang=es"
+  }
+]

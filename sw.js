@@ -1,8 +1,10 @@
-const CACHE_NAME = 'twinsfire-v26';
+const CACHE_NAME = 'twinsfire-v27';
 const SHELL = [
   './',
   './index.html',
+  './styles/tokens.css',
   './styles.css',
+  './styles/notion-override.css',
   './manifest.json',
   './assets/logo.svg',
   './assets/icon-192.png',
@@ -11,6 +13,7 @@ const SHELL = [
   './data/foods.js',
   './data/exercises-es.js',
   './data/exercises-db.json',
+  './data/evidence-index.json',
   './js/db.js',
   './js/domain.js',
   './js/timer.js',
@@ -25,6 +28,12 @@ const SHELL = [
   './js/machine-lens.js',
   './js/auth-admin.js',
   './js/onboarding.js',
+  './js/voice/evidence-rag.js',
+  './js/voice/coach-prompt.js',
+  './js/voice/coach-tools.js',
+  './js/voice/audio-worklet-pcm.js',
+  './js/voice/live-client.js',
+  './js/voice/voice-orb-ui.js',
   './js/cloud.js',
   './js/app.js'
 ];

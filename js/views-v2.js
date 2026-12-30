@@ -146,6 +146,8 @@ export function renderSimpleRoutine(ctx) {
   const targets = computeTargets(p);
   const selectedDayIdx = getSelectedDay();
   const showAdvanced = Boolean(ctx.getShowAdvanced());
+  const viewMode = (() => { try { return localStorage.getItem('tf_routine_view') === 'table' ? 'table' : 'cards'; } catch { return 'cards'; } })();
+  const sciOpen = (() => { try { return localStorage.getItem('tf_sci_open') === '1'; } catch { return false; } })();
 
   mainEl.innerHTML = `
     <div class="view-header">
@@ -194,7 +196,7 @@ export function renderSimpleRoutine(ctx) {
               const sm = state.routine.scienceMeta;
               const eqLabels = { machine: 'Máquina/Polea', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
               return `
-                <details class="science-box">
+                <details class="science-box" id="scienceDetails" ${sciOpen ? 'open' : ''}>
                   <summary>Base científica · ${esc(sm.goalLabel)} · Bloque ${esc(sm.blockLabel || 'A')} <span class="small dim">(ver)</span></summary>
                   <div class="science-body">
                     <div class="small"><strong>Estructura:</strong> ${esc(sm.splitReason)}</div>
@@ -228,10 +230,37 @@ export function renderSimpleRoutine(ctx) {
               const day = state.routine.days[selectedDayIdx];
               if (!day || !day.active) return `<div class="empty small" style="padding:12px 0">${DAY_FULL[selectedDayIdx]} · Descanso.</div>`;
               return `
-                <div class="row-between">
-                  <strong style="font-size:15px">${esc(day.dayName)} · ${esc(day.focus)} <span class="small muted">(${day.estimatedMinutes || day.plannedMinutes} min)</span></strong>
-                  <button class="btn btn-sm btn-primary" id="trainThisDayBtn">Entrenar</button>
+                <div class="row-between" style="flex-wrap:wrap;gap:8px">
+                  <strong style="font-size:15px">${esc(day.dayName)} · ${esc(day.focus)} <span class="small muted tabular">(${day.estimatedMinutes || day.plannedMinutes} min)</span></strong>
+                  <div class="row" style="gap:8px;flex-wrap:nowrap">
+                    <div class="notion-view-toggle" role="group" aria-label="Vista de ejercicios">
+                      <button type="button" data-rt-mode="cards" class="${viewMode === 'cards' ? 'active' : ''}">Tarjetas</button>
+                      <button type="button" data-rt-mode="table" class="${viewMode === 'table' ? 'active' : ''}">Tabla</button>
+                    </div>
+                    <button class="btn btn-sm btn-primary" id="trainThisDayBtn">Entrenar</button>
+                  </div>
                 </div>
+                ${viewMode === 'table' ? `
+                  <div class="notion-table-wrap">
+                    <table class="notion-table">
+                      <thead><tr><th>Ejercicio</th><th>Equipo</th><th>Series</th><th>Descanso</th><th></th></tr></thead>
+                      <tbody>
+                        ${day.exercises.map((ex, ei) => {
+                          const eqMap = { machine: 'Máquina', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
+                          return `
+                            <tr>
+                              <td><strong>${esc(ex.n)}</strong>${ex.preferred ? ' <span class="badge crimson">Elegido</span>' : ''}</td>
+                              <td class="muted">${esc(eqMap[ex.e] || ex.e)}</td>
+                              <td class="tabular">${ex.cardio ? `${ex.targetReps} min` : `${ex.targetSets}×${ex.targetReps}`}</td>
+                              <td class="tabular muted">${ex.rest ? `${ex.rest}s` : '—'}</td>
+                              <td style="text-align:right"><button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">⇄</button></td>
+                            </tr>
+                          `;
+                        }).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                ` : `
                 <div class="ex-visual-grid">
                   ${day.exercises.map((ex, ei) => {
                     const eqMap = { machine: 'Máquina / Polea', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
@@ -253,6 +282,7 @@ export function renderSimpleRoutine(ctx) {
                     `;
                   }).join('')}
                 </div>
+                `}
               `;
             })()}
           </section>
@@ -387,6 +417,13 @@ export function renderSimpleRoutine(ctx) {
   mainEl.querySelectorAll('[data-sel-day]').forEach((b) => b.addEventListener('click', () => {
     setSelectedDay(Number(b.dataset.selDay)); renderSimpleRoutine(ctx);
   }));
+  mainEl.querySelectorAll('[data-rt-mode]').forEach((b) => b.addEventListener('click', () => {
+    try { localStorage.setItem('tf_routine_view', b.dataset.rtMode); } catch {}
+    renderSimpleRoutine(ctx);
+  }));
+  document.getElementById('scienceDetails')?.addEventListener('toggle', (e) => {
+    try { localStorage.setItem('tf_sci_open', e.target.open ? '1' : '0'); } catch {}
+  });
   document.getElementById('trainThisDayBtn')?.addEventListener('click', () => onOpenWorkout(selectedDayIdx));
   document.getElementById('toggleAdvRoutine')?.addEventListener('click', () => {
     ctx.setShowAdvanced(!showAdvanced); renderSimpleRoutine(ctx);
