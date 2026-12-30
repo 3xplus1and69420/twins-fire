@@ -62,7 +62,7 @@ export async function identifyMachineWithGemini(file, localApiKey = '') {
 {"name":"Nombre corto en español","muscle":"uno de: chest|lats|middle back|lower back|shoulders|biceps|triceps|quadriceps|hamstrings|glutes|calves|abdominals|cardio","keywords":["2 o 3 palabras en inglés o español para buscar ejercicios similares"],"tip":"Consejo breve de postura en 1 frase"}`;
 
   const res = await fetch(
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
     {
       method: 'POST',
       headers: {

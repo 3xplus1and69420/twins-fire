@@ -30,7 +30,7 @@ export default async function handler(req, res) {
 {"name":"Nombre corto en español","muscle":"uno de: chest|lats|middle back|lower back|shoulders|biceps|triceps|quadriceps|hamstrings|glutes|calves|abdominals|cardio","keywords":["2 o 3 palabras en inglés o español para buscar ejercicios similares"],"tip":"Consejo breve de postura en 1 frase"}`;
 
     const apiRes = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
       {
         method: 'POST',
         headers: {
@@ -51,7 +51,7 @@ export default async function handler(req, res) {
 
     if (!apiRes.ok) {
       const errTxt = await apiRes.text().catch(() => '');
-      return res.status(502).json({ error: `Gemini error ${apiRes.status}`, detail: errTxt.slice(0, 160) });
+      return res.status(502).json({ error: `Gemini error ${apiRes.status}`, detail: errTxt.slice(0, 320) });
     }
 
     const data = await apiRes.json();
