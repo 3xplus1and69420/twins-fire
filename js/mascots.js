@@ -249,11 +249,33 @@ export function renderMascotPill(who, title, text, escFn, { open = false, action
 
 export function renderSplashSceneSVG() {
   return `
-    <div class="tf-splash-chase" aria-hidden="true">
-      ${runnerStickmanSVG('harry')}
-      ${runnerStickmanSVG('cooper')}
-      ${runnerStickmanSVG('bob')}
-      <div class="tf-chase-track"></div>
+    <div class="tf-splash-stage" aria-hidden="true">
+      <svg class="tf-peaks-bg" viewBox="0 0 360 196" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M0 130 L52 72 L96 108 L148 34 L208 106 L254 52 L316 112 L360 80" stroke-opacity="0.24" stroke-width="1.4"/>
+        <path d="M126 65 L148 34 L172 64 L158 58 L148 64 L138 58 Z" stroke-opacity="0.28" stroke-width="1.1"/>
+        <path d="M235 76 L254 52 L274 76 L262 71 L254 76 L246 71 Z" stroke-opacity="0.24" stroke-width="1.1"/>
+        <g stroke-opacity="0.30" stroke-width="1.2">
+          <path d="M24 130 L24 108 M16 124 L24 112 L32 124 M18 117 L24 106 L30 117"/>
+          <path d="M44 130 L44 114 M38 126 L44 116 L50 126"/>
+          <path d="M88 130 L88 110 M81 124 L88 113 L95 124 M83 118 L88 108 L93 118"/>
+          <path d="M312 130 L312 108 M304 124 L312 112 L320 124 M306 117 L312 106 L318 117"/>
+          <path d="M336 130 L336 114 M330 126 L336 116 L342 126"/>
+        </g>
+        <g transform="translate(116,74)">
+          <line x1="14" y1="36" x2="14" y2="56" stroke-opacity="0.45" stroke-width="1.8"/>
+          <line x1="114" y1="36" x2="114" y2="56" stroke-opacity="0.45" stroke-width="1.8"/>
+          <rect x="0" y="0" width="128" height="38" rx="4" fill="var(--bg-grouped)" stroke="currentColor" stroke-opacity="0.48" stroke-width="1.2"/>
+          <text x="64" y="10.5" text-anchor="middle" fill="currentColor" fill-opacity="0.72" stroke="none" font-size="6.4" font-family="var(--font-sans)" letter-spacing="0.9">WELCOME TO</text>
+          <text x="64" y="22.5" text-anchor="middle" fill="currentColor" fill-opacity="0.92" stroke="none" font-size="9.5" font-weight="600" font-family="var(--font-display)" letter-spacing="1.4">TWIN PEAKS</text>
+          <text x="64" y="32" text-anchor="middle" fill="currentColor" fill-opacity="0.62" stroke="none" font-size="5.6" font-family="var(--font-sans)" letter-spacing="0.6">POPULATION 51,201</text>
+        </g>
+      </svg>
+      <div class="tf-splash-chase">
+        ${runnerStickmanSVG('harry')}
+        ${runnerStickmanSVG('cooper')}
+        ${runnerStickmanSVG('bob')}
+        <div class="tf-chase-track"></div>
+      </div>
     </div>
   `;
 }

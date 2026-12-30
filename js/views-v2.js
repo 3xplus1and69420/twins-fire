@@ -12,6 +12,7 @@ import { renderEquipmentDiagramSVG } from './diagrams.js';
 import { renderInfoButton } from './ui/source-popover.js';
 import { icon } from './ui/icons.js';
 import { isDesktopMode } from './platform.js';
+import { openRoutineWizard, openQuickAdjustSheet, buildRoutineFromDaySelections, deterministicSplitFallback } from './routine-wizard.js';
 
 const COOK_TYPES = [
   { id: 'raw',     label: 'Hervido / Vapor' },
@@ -296,180 +297,150 @@ export function renderSimpleRoutine(ctx) {
       <div>
         <h1 class="view-title">Rutinas</h1>
       </div>
-      <button type="button" class="voice-btn" id="voiceWizardBtn" title="Crear por voz" aria-label="Crear rutina por voz">
-        ${icon('mic', 18)}
-      </button>
+      <div class="row" style="gap:6px;flex-wrap:nowrap">
+        ${state.routine ? `<button type="button" class="btn btn-sm btn-ghost" id="quickAdjustBtn" style="min-height:40px">Ajustar rápido</button>` : ''}
+        <button type="button" class="voice-btn" id="voiceWizardBtn" title="Crear por voz" aria-label="Crear rutina por voz">
+          ${icon('mic', 18)}
+        </button>
+      </div>
     </div>
 
-    <div class="master-detail">
-      <div>
-        <!-- Controles directos de generación (sin cabecera ruidosa ni subtítulos innecesarios) -->
-        <section class="card stack" style="margin-bottom:14px">
-          <div class="ob-slider-wrap">
-            <div class="row-between">
-              <span class="field-lbl">Minutos por sesión</span>
-              <strong class="ob-slider-val tabular" id="mqMinVal">${mqDefaults.minutes} min</strong>
-            </div>
-            <div class="ob-slider-row">
-              <button type="button" class="nudge-btn ob-nudge" id="mqMinSub" aria-label="Restar 5 minutos">−</button>
-              <input type="range" class="syc-slider ob-range" id="mqMinRange" min="20" max="90" step="5" value="${mqDefaults.minutes}" style="--pct:${mqPct.toFixed(1)}%">
-              <button type="button" class="nudge-btn ob-nudge" id="mqMinAdd" aria-label="Sumar 5 minutos">+</button>
-            </div>
-          </div>
-
-          <div>
-            <div class="field-lbl" style="margin-bottom:6px">Días</div>
-            <div class="ob-chips">
-              ${DAY_NAMES.map((dn, i) => `<button type="button" class="chip ${mqDefaults.activeDays.includes(i) ? 'active' : ''}" data-mq-day="${i}" style="min-height:40px;padding:6px 10px">${dn}</button>`).join('')}
-            </div>
-          </div>
-
-          <div>
-            <div class="field-lbl" style="margin-bottom:6px">Enfoque</div>
-            <div class="ob-chips">
-              ${MQ_FOCUS.map(([val, lbl]) => `<button type="button" class="chip ${mqDefaults.focusEquipment === val ? 'active' : ''}" data-mq-focus="${val}" style="min-height:40px;padding:6px 10px">${lbl}</button>`).join('')}
-            </div>
-          </div>
-
-          <div>
-            <div class="field-lbl" style="margin-bottom:6px">Ejercicios por grupo</div>
-            <div class="mq-grid">
-              ${MQ_GROUPS.map(([k, lbl]) => `
-                <div class="mq-row">
-                  <span class="small">${lbl}</span>
-                  <div class="row" style="gap:4px;flex-wrap:nowrap">
-                    <button type="button" class="mq-step-btn" data-mq-g="${k}" data-dir="-1" aria-label="Menos ${lbl}">−</button>
-                    <strong class="tabular" id="mqCnt_${k}" style="min-width:18px;text-align:center">${mqDefaults.muscleCounts[k]}</strong>
-                    <button type="button" class="mq-step-btn" data-mq-g="${k}" data-dir="1" aria-label="Más ${lbl}">+</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-
-          <button type="button" class="btn btn-primary" style="width:100%;min-height:46px" id="mqBuildBtn">Generar rutina</button>
-        </section>
+    <!-- Acción central destacada: Nueva rutina (sin EJERCICIOS POR GRUPO ni formularios pesados) -->
+    <section class="card rt-hero-card" style="margin-bottom:14px">
+      <div style="min-width:0">
+        <strong style="font-size:15px">${state.routine ? `${esc(state.routine.scienceMeta?.splitLabel || 'Plan semanal')}` : 'Arma tu semana en segundos'}</strong>
+        <div class="small muted">${state.routine ? `${state.routine.days.filter((d) => d.active).length} días activos · toca un día abajo` : 'Cuestionario breve + mapa anatómico día por día.'}</div>
       </div>
+      <button type="button" class="btn btn-primary rt-cta-primary" id="newRoutineBtn">${icon('plus', 17)} Nueva rutina</button>
+    </section>
 
-      <div>
-        <!-- Semana actual -->
-        ${state.routine || effWeek.hasSpecial ? `
-          <section class="card stack" style="margin-bottom:14px">
-            <div class="card-title">
-              <span>Semana</span>
-              ${state.routine?.scienceMeta ? renderInfoButton({
-                title: `Base de tu rutina (${state.routine.scienceMeta.goalLabel || ''})`,
-                note: `${state.routine.scienceMeta.splitReason || ''} · ~${state.routine.scienceMeta.totalWeeklySets || 0} series efectivas/sem`,
-                references: (state.routine.scienceMeta.sources || []).map((s) => ({ title: s }))
-              }, 'Ver sustento científico') : ''}
+    <!-- Semana actual -->
+    ${state.routine || effWeek.hasSpecial ? `
+      <section class="card stack" style="margin-bottom:14px">
+        <div class="card-title">
+          <span>Semana</span>
+          ${state.routine?.scienceMeta ? renderInfoButton({
+            title: `Base de tu rutina (${state.routine.scienceMeta.goalLabel || ''})`,
+            note: `${state.routine.scienceMeta.splitReason || ''} · ~${state.routine.scienceMeta.totalWeeklySets || 0} series efectivas/sem`,
+            references: (state.routine.scienceMeta.sources || []).map((s) => ({ title: s }))
+          }, 'Ver sustento científico') : ''}
+        </div>
+        <div class="day-strip">
+          ${effWeek.days.map((d, i) => `
+            <button class="day-pill ${selectedDayIdx === i ? 'selected' : ''} ${i === todayDayIndex() ? 'today' : ''}" data-sel-day="${i}">
+              <div class="d-name">${DAY_NAMES[i]}</div>
+              <div class="d-focus">${esc(d.active ? d.focus : 'Desc.')}</div>
+              <div class="d-min">${d.active ? `${d.estimatedMinutes || d.plannedMinutes}m` : '—'}</div>
+            </button>
+          `).join('')}
+        </div>
+        ${(() => {
+          const day = effWeek.days[selectedDayIdx];
+          if (!day || !day.active || !day.exercises?.length) {
+            return `
+              <div class="empty small" style="padding:14px 0">
+                ${DAY_FULL[selectedDayIdx]} · Sin ejercicios.
+                <div style="margin-top:10px">
+                  <button type="button" class="btn btn-sm btn-primary" id="addExToDayBtn">+ Añadir ejercicio</button>
+                </div>
+              </div>
+            `;
+          }
+          return `
+            <div class="row-between" style="flex-wrap:wrap;gap:8px">
+              <strong style="font-size:15px">${esc(day.dayName)} · ${esc(day.focus)} <span class="small muted tabular">${day.estimatedMinutes || day.plannedMinutes} min</span></strong>
+              <div class="row" style="gap:8px;flex-wrap:nowrap">
+                <div class="notion-view-toggle" role="group" aria-label="Vista de ejercicios">
+                  <button type="button" data-rt-mode="cards" class="${viewMode === 'cards' ? 'active' : ''}">Lista</button>
+                  <button type="button" data-rt-mode="table" class="${viewMode === 'table' ? 'active' : ''}">Tabla</button>
+                </div>
+                ${!desktop ? `<button class="btn btn-sm btn-primary" id="trainThisDayBtn">Entrenar</button>` : ''}
+              </div>
             </div>
-            <div class="day-strip">
-              ${effWeek.days.map((d, i) => `
-                <button class="day-pill ${selectedDayIdx === i ? 'selected' : ''} ${i === todayDayIndex() ? 'today' : ''}" data-sel-day="${i}">
-                  <div class="d-name">${DAY_NAMES[i]}</div>
-                  <div class="d-focus">${esc(d.active ? d.focus : 'Desc.')}</div>
-                  <div class="d-min">${d.active ? `${d.estimatedMinutes || d.plannedMinutes}m` : '—'}</div>
-                </button>
-              `).join('')}
-            </div>
-            ${(() => {
-              const day = effWeek.days[selectedDayIdx];
-              if (!day || !day.active || !day.exercises?.length) {
+            ${viewMode === 'table' ? `
+              <div class="notion-table-wrap">
+                <table class="notion-table">
+                  <thead><tr><th>Ejercicio</th><th>Equipo</th><th>Series</th><th>Descanso</th><th></th></tr></thead>
+                  <tbody>
+                    ${day.exercises.map((ex, ei) => {
+                      const eqMap = { machine: 'Máquina', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
+                      return `
+                        <tr>
+                          <td><strong>${esc(ex.n)}</strong></td>
+                          <td class="muted">${esc(eqMap[ex.e] || ex.e)}</td>
+                          <td class="tabular">${ex.cardio ? `${ex.targetReps} min` : `${ex.targetSets}×${ex.targetReps}`}</td>
+                          <td class="tabular muted">${ex.rest ? `${ex.rest}s` : '—'}</td>
+                          <td style="text-align:right;white-space:nowrap">
+                            <button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">${icon('swap', 14)}</button>
+                            <button class="btn btn-sm btn-danger" data-del-ex="${ei}" aria-label="Eliminar ${esc(ex.n)}">${icon('x', 14)}</button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            ` : `
+            <div class="stack" style="gap:8px">
+              ${day.exercises.map((ex, ei) => {
+                const eqMap = { machine: 'Máquina', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
+                const canUni = !ex.cardio && !ex.timed && exerciseSupportsUnilateral(ex.id);
+                const isUni = ex.laterality === 'unilateral';
+                const gifUrl = exerciseGifUrl(ex.id);
+                const thumbUrl = exerciseImageUrl(ex.id);
+                const bob = detectBobRisk(ex, null, p, null);
                 return `
-                  <div class="empty small" style="padding:14px 0">
-                    ${DAY_FULL[selectedDayIdx]} · Sin ejercicios.
-                    <div style="margin-top:10px">
-                      <button type="button" class="btn btn-sm btn-primary" id="addExToDayBtn">+ Añadir ejercicio</button>
+                  <div class="rt-ex-row">
+                    <div class="rt-ex-icon">${renderEquipmentDiagramSVG(ex.e)}</div>
+                    <div style="flex:1;min-width:0">
+                      <div class="row-between" style="gap:6px;flex-wrap:wrap">
+                        <strong style="font-size:14px">${esc(ex.n)}</strong>
+                        <span class="badge tabular">${ex.cardio ? `${ex.targetReps} min` : `${ex.targetSets}×${ex.targetReps}`}</span>
+                      </div>
+                      <div class="small muted">${esc(eqMap[ex.e] || ex.e)}${ex.rest ? ` · ${ex.rest}s` : ''}${isUni ? ' · L/R' : ''}</div>
+                      <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">
+                        ${canUni ? `<button type="button" class="btn btn-sm ${isUni ? 'btn-primary' : 'btn-ghost'}" data-uni-ex="${ei}">L/R</button>` : ''}
+                        <button type="button" class="btn btn-sm btn-ghost" data-swap-ex="${ei}" title="Cambio rápido" aria-label="Cambiar ${esc(ex.n)}">${icon('swap', 14)}</button>
+                        <button type="button" class="btn btn-sm btn-danger" data-del-ex="${ei}" aria-label="Eliminar ${esc(ex.n)}">${icon('x', 14)}</button>
+                      </div>
+                      ${gifUrl ? `
+                        <details class="rt-ex-gif-toggle">
+                          <summary>GIF</summary>
+                          <div class="rt-gif-box">
+                            <img src="${gifUrl}" alt="${esc(ex.n)}" loading="lazy" decoding="async" onerror="this.src='${thumbUrl}'">
+                          </div>
+                        </details>
+                      ` : ''}
+                      ${renderMascotPill('cooper', 'Técnica', getCooperCue(ex, { isUnilateral: isUni }), esc)}
+                      ${renderMascotPill('harry', 'Respaldo', getHarryNote(ex, p), esc)}
+                      ${bob ? renderMascotPill('bob', bob.title, bob.message, esc, { open: true }) : ''}
                     </div>
                   </div>
                 `;
-              }
-              return `
-                <div class="row-between" style="flex-wrap:wrap;gap:8px">
-                  <strong style="font-size:15px">${esc(day.dayName)} · ${esc(day.focus)} <span class="small muted tabular">${day.estimatedMinutes || day.plannedMinutes} min</span></strong>
-                  <div class="row" style="gap:8px;flex-wrap:nowrap">
-                    <div class="notion-view-toggle" role="group" aria-label="Vista de ejercicios">
-                      <button type="button" data-rt-mode="cards" class="${viewMode === 'cards' ? 'active' : ''}">Lista</button>
-                      <button type="button" data-rt-mode="table" class="${viewMode === 'table' ? 'active' : ''}">Tabla</button>
-                    </div>
-                    ${!desktop ? `<button class="btn btn-sm btn-primary" id="trainThisDayBtn">Entrenar</button>` : ''}
-                  </div>
-                </div>
-                ${viewMode === 'table' ? `
-                  <div class="notion-table-wrap">
-                    <table class="notion-table">
-                      <thead><tr><th>Ejercicio</th><th>Equipo</th><th>Series</th><th>Descanso</th><th></th></tr></thead>
-                      <tbody>
-                        ${day.exercises.map((ex, ei) => {
-                          const eqMap = { machine: 'Máquina', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
-                          return `
-                            <tr>
-                              <td><strong>${esc(ex.n)}</strong></td>
-                              <td class="muted">${esc(eqMap[ex.e] || ex.e)}</td>
-                              <td class="tabular">${ex.cardio ? `${ex.targetReps} min` : `${ex.targetSets}×${ex.targetReps}`}</td>
-                              <td class="tabular muted">${ex.rest ? `${ex.rest}s` : '—'}</td>
-                              <td style="text-align:right;white-space:nowrap">
-                                <button class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">${icon('swap', 14)}</button>
-                                <button class="btn btn-sm btn-danger" data-del-ex="${ei}" aria-label="Eliminar ${esc(ex.n)}">${icon('x', 14)}</button>
-                              </td>
-                            </tr>
-                          `;
-                        }).join('')}
-                      </tbody>
-                    </table>
-                  </div>
-                ` : `
-                <div class="stack" style="gap:8px">
-                  ${day.exercises.map((ex, ei) => {
-                    const eqMap = { machine: 'Máquina', barbell: 'Barra', dumbbell: 'Mancuerna', calisthenics: 'Calistenia', cardio: 'Cardio' };
-                    const canUni = !ex.cardio && !ex.timed && exerciseSupportsUnilateral(ex.id);
-                    const isUni = ex.laterality === 'unilateral';
-                    const bob = detectBobRisk(ex, null, p, null);
-                    return `
-                      <div class="rt-ex-row">
-                        <div class="rt-ex-icon">${renderEquipmentDiagramSVG(ex.e)}</div>
-                        <div style="flex:1;min-width:0">
-                          <div class="row-between" style="gap:6px;flex-wrap:wrap">
-                            <strong style="font-size:14px">${esc(ex.n)}</strong>
-                            <span class="badge tabular">${ex.cardio ? `${ex.targetReps} min` : `${ex.targetSets}×${ex.targetReps}`}</span>
-                          </div>
-                          <div class="small muted">${esc(eqMap[ex.e] || ex.e)}${ex.rest ? ` · ${ex.rest}s` : ''}${isUni ? ' · L/R' : ''}</div>
-                          <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">
-                            ${canUni ? `<button type="button" class="btn btn-sm ${isUni ? 'btn-primary' : 'btn-ghost'}" data-uni-ex="${ei}">L/R</button>` : ''}
-                            <button type="button" class="btn btn-sm btn-ghost" data-swap-ex="${ei}" aria-label="Cambiar ${esc(ex.n)}">${icon('swap', 14)}</button>
-                            <button type="button" class="btn btn-sm btn-danger" data-del-ex="${ei}" aria-label="Eliminar ${esc(ex.n)}">${icon('x', 14)}</button>
-                            ${renderInfoButton({ title: ex.n, note: getCooperCue(ex, { isUnilateral: isUni }) }, 'Ver técnica')}
-                          </div>
-                          ${bob ? renderMascotPill('bob', bob.title, bob.message, esc, { open: true }) : ''}
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-                `}
-                <button type="button" class="btn btn-ghost" style="width:100%;min-height:44px;margin-top:4px" id="addExToDayBtn">${icon('plus', 15)} Añadir ejercicio</button>
-              `;
-            })()}
-          </section>
-        ` : `
-          <div class="card empty stack" style="gap:10px;align-items:center">
-            <div class="small muted">Sin rutina todavía. Usa el generador o añade ejercicios.</div>
-            <button type="button" class="btn btn-primary" id="addExToDayBtn">${icon('plus', 15)} Añadir ejercicio al ${DAY_FULL[selectedDayIdx]}</button>
-          </div>
-        `}
+              }).join('')}
+            </div>
+            `}
+            <button type="button" class="btn btn-ghost" style="width:100%;min-height:44px;margin-top:4px" id="addExToDayBtn">${icon('plus', 15)} Añadir ejercicio</button>
+          `;
+        })()}
+      </section>
+    ` : `
+      <div class="card empty stack" style="gap:10px;align-items:center">
+        <div class="small muted">Sin rutina todavía. Toca "Nueva rutina" para empezar.</div>
+        <button type="button" class="btn btn-ghost" id="addExToDayBtn">${icon('plus', 15)} Añadir ejercicio manual</button>
       </div>
-    </div>
+    `}
 
-    <!-- 4. Ajustes finos colapsables -->
+    <!-- Ajustes personales colapsables -->
     <div style="text-align:center">
-      <button class="btn btn-sm btn-ghost" id="toggleAdvRoutine">${showAdvanced ? 'Ocultar ajustes finos' : 'Ajustar datos personales (opcional)'}</button>
+      <button class="btn btn-sm btn-ghost" id="toggleAdvRoutine">${showAdvanced ? 'Ocultar datos personales' : 'Datos personales'}</button>
     </div>
     ${showAdvanced ? `
       <section class="card stack" style="margin-top:12px">
         <div class="grid-4" style="gap:10px">
-          <label class="field">Peso (kg)<input id="profWeight" type="number" value="${p.weightKg}"></label>
-          <label class="field">Altura (cm)<input id="profHeight" type="number" value="${p.heightCm}"></label>
-          <label class="field">Edad<input id="profAge" type="number" value="${p.age}"></label>
+          <label class="field">Peso (kg)<input id="profWeight" type="number" value="${p.weightKg ?? ''}"></label>
+          <label class="field">Altura (cm)<input id="profHeight" type="number" value="${p.heightCm ?? ''}"></label>
+          <label class="field">Edad<input id="profAge" type="number" value="${p.age ?? ''}"></label>
           <label class="field">Sexo
             <select id="profSex">
               <option value="male" ${p.sex === 'male' ? 'selected' : ''}>Hombre</option>
@@ -481,6 +452,56 @@ export function renderSimpleRoutine(ctx) {
       </section>
     ` : ''}
   `;
+
+  // Wire central "Nueva rutina" wizard + secondary "Ajustar rápido" sheet (ENFOQUE chips)
+  document.getElementById('newRoutineBtn')?.addEventListener('click', () => {
+    openRoutineWizard({
+      openModal, closeModal, profile: state.profile, getToken: ctx.getToken, esc, toast,
+      onComplete: async (routine, answers, daySelections) => {
+        state.profile = {
+          ...state.profile,
+          goal: answers.goal,
+          level: answers.level,
+          equipment: answers.equipment,
+          injuries: answers.injuries,
+          focusEquipment: answers.focusEquipment || 'balanced',
+          customQuiz: { ...(state.profile.customQuiz || {}), minutes: answers.minutes, focusEquipment: answers.focusEquipment || 'balanced', daySelections }
+        };
+        state.routine = routine;
+        state.specialOverride = null;
+        ctx.clearDraft();
+        await saveState();
+        const firstActive = routine.days.findIndex((d) => d.active);
+        if (firstActive >= 0) setSelectedDay(firstActive);
+        renderSimpleRoutine(ctx);
+      }
+    });
+  });
+
+  document.getElementById('quickAdjustBtn')?.addEventListener('click', () => {
+    openQuickAdjustSheet({
+      openModal, closeModal, profile: state.profile, currentFocus: state.profile.focusEquipment || 'balanced',
+      onApply: async (focusEq) => {
+        state.profile.focusEquipment = focusEq;
+        const activeIndices = (state.routine?.days || []).map((d, i) => (d.active ? i : -1)).filter((i) => i >= 0);
+        const daysCount = Math.max(2, Math.min(6, activeIndices.length || 3));
+        const daySelections = activeIndices.map((idx) => {
+          const d = state.routine.days[idx];
+          return { focus: d.focus, muscles: d.muscles?.length ? d.muscles : deterministicSplitFallback(daysCount).days[0].muscles };
+        });
+        state.routine = buildRoutineFromDaySelections(
+          { goal: state.profile.goal || 'recomp', daysCount, minutes: state.profile.customQuiz?.minutes || 40, level: state.profile.level || 'intermediate', equipment: state.profile.equipment || ['machine', 'dumbbell', 'calisthenics'], injuries: state.profile.injuries || [], focusEquipment: focusEq },
+          daySelections,
+          activeIndices.length ? activeIndices : [0, 2, 4],
+          state.routine?.scienceMeta || {}
+        );
+        ctx.clearDraft();
+        await saveState();
+        toast('Enfoque actualizado sin perder tu historial.');
+        renderSimpleRoutine(ctx);
+      }
+    });
+  });
 
   // Apply preset
   mainEl.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', async () => {

@@ -11,6 +11,8 @@ import { renderAnalyticsView } from './views/analytics.js';
 import { isDesktopMode, bindPlatformListener } from './platform.js';
 import { bindSourceDelegation, clearSourceRegistry } from './ui/source-popover.js';
 import { icon } from './ui/icons.js';
+import { CURRENT_ONBOARDING_VERSION, startDuolingoTutorial } from './tutorial-coach.js';
+import { deterministicSplitFallback, buildRoutineFromDaySelections } from './routine-wizard.js';
 import { migrateState, normalizeSet, calcSetVolume, calcSideAsymmetry, workoutsToCSV, mealsToCSV } from './domain.js';
 import { startTimer, adjustTimer, togglePauseTimer, cancelTimer, restoreTimer, bindTimerLifecycle, setTimerPrefs, vibrate, playCue, isTimerActive } from './timer.js';
 import { playSound, setFeedbackPrefs } from './feedback.js';
@@ -344,6 +346,7 @@ function render() {
   });
   const baseCtx = {
     mainEl, modalRoot, state, esc, saveState, setView, toast, openModal, closeModal,
+    getToken: () => cloud.getAccessToken(state.cloud).catch(() => ''),
     renderWeekRingsHTML, computePeriodStats, isoDaysAgo, getDayNutritionTotals, getTodayMeals,
     CURATED_EXERCISES,
     getSelectedDay: () => selectedDayIdx,
@@ -2205,6 +2208,9 @@ async function enterAuthenticatedApp() {
       state.meals = merged.meals;
       if (merged.routine) state.routine = merged.routine;
       if (merged.specialOverride) state.specialOverride = merged.specialOverride;
+      if (Number(merged.onboardingVersion) > (Number(state.profile.onboardingVersion) || 0)) {
+        state.profile.onboardingVersion = Number(merged.onboardingVersion);
+      }
       state.cloud.lastSync = merged.lastSync;
       restoreOnboardingFromRoutine();
       await dbSet(userStateKey(uid), state);
@@ -2217,7 +2223,29 @@ async function enterAuthenticatedApp() {
     restoreOnboardingFromRoutine();
   }
 
-  // Si es la primera vez que abre la cuenta, mostrar "Hola, [nombre]" + cuestionario
+  // Si es cuenta nueva sin rutina: generar automáticamente su primer entrenamiento listo para empezar
+  if (!state.routine && !(state.workouts || []).length) {
+    const fb = deterministicSplitFallback(3);
+    state.routine = buildRoutineFromDaySelections(
+      {
+        goal: state.profile.goal || 'recomp',
+        daysCount: 3,
+        minutes: 40,
+        level: state.profile.level || 'beginner',
+        equipment: state.profile.equipment || ['machine', 'dumbbell', 'calisthenics'],
+        injuries: state.profile.injuries || [],
+        focusEquipment: 'balanced'
+      },
+      fb.days,
+      [0, 2, 4],
+      fb
+    );
+    await dbSet(userStateKey(uid), state);
+  }
+
+  const needsReOnboarding = (Number(state.profile.onboardingVersion) || 0) < CURRENT_ONBOARDING_VERSION;
+
+  // Si es la primera vez que abre la cuenta (o no ha completado onboarding básico), abrir cuestionario
   if (!state.profile.onboardingCompleted && !state.profile.onboardingSkipped) {
     hideSplash();
     openOnboarding(0);
@@ -2245,6 +2273,21 @@ async function enterAuthenticatedApp() {
   ensureVoiceOrb();
   render();
   hideSplash();
+
+  // Re-onboarding obligatorio UNA sola vez para cuentas existentes (onboarding_version < 4)
+  if (needsReOnboarding && !document.getElementById('tfTutorial')) {
+    setTimeout(() => {
+      startDuolingoTutorial({
+        setView,
+        esc,
+        onFinish: async () => {
+          state.profile.onboardingVersion = CURRENT_ONBOARDING_VERSION;
+          await saveState();
+          toast('Guía completada. Ya puedes personalizar todo libremente.');
+        }
+      });
+    }, 350);
+  }
 }
 
 function ensureVoiceOrb() {

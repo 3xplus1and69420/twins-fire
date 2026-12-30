@@ -89,7 +89,7 @@ export async function syncAll(state, streak) {
   const user = sessionData.session?.user;
   if (!user) throw new Error('Inicia sesión para sincronizar.');
 
-  // 1. Perfil
+  // 1. Perfil (incluye onboarding_version para re-onboarding único de cuentas existentes)
   {
     const { error } = await sb.from('profiles').upsert({
       id: user.id,
@@ -97,10 +97,18 @@ export async function syncAll(state, streak) {
       weight_kg: Number(state.profile.weightKg) || 75,
       goal: state.profile.goal || 'recomp',
       streak_days: streak || 0,
+      onboarding_version: Number(state.profile.onboardingVersion) || 0,
       updated_at: new Date().toISOString()
     });
     if (error) throw error;
   }
+
+  // Leer onboarding_version remoto más reciente (si se completó en otro dispositivo)
+  let remoteOnboardingVersion = 0;
+  try {
+    const { data: profRow } = await sb.from('profiles').select('onboarding_version').eq('id', user.id).maybeSingle();
+    remoteOnboardingVersion = Number(profRow?.onboarding_version) || 0;
+  } catch {}
 
   // 2. Routine + specialOverride sync (pull-first para no sobrescribir datos más recientes entre PC ↔ Android)
   const { data: remoteR, error: rErr } = await sb.from('routines').select('payload,updated_at').maybeSingle();
@@ -215,6 +223,7 @@ export async function syncAll(state, streak) {
     meals: [...mMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
     routine: mergedRoutine?.days?.length ? mergedRoutine : null,
     specialOverride: mergedSpecial || null,
+    onboardingVersion: Math.max(Number(state.profile.onboardingVersion) || 0, remoteOnboardingVersion),
     lastSync: new Date().toISOString()
   };
 }

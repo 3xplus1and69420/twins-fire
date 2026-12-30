@@ -1,16 +1,17 @@
-// Mapa anatómico vectorial interactivo (Anterior / Posterior) con tokens Light/Dark y fatiga autoreportada.
+// Mapa anatómico interactivo — Geometría EXACTA restaurada del commit 650259f
+// Colores adaptados a tokens Light/Dark + soporte dual: 'fatigue' (reporte) y 'select' (wizard Nueva rutina).
 import { MUSCLE_LABELS } from '../data/exercises-es.js';
 import { calcEpley1RM } from './routine-engine.js';
 
 export const FATIGUE_LEVELS = [
-  { id: 'none',      label: 'Óptimo',   fill: 'var(--bm-idle)',     stroke: 'var(--bm-stroke)',   badge: '' },
-  { id: 'mild',      label: 'Leve',     fill: 'var(--bm-mild)',     stroke: 'var(--state-warn)',  badge: 'amber' },
-  { id: 'moderate',  label: 'Moderado', fill: 'var(--bm-moderate)', stroke: 'var(--state-warn)',  badge: 'amber' },
-  { id: 'severe',    label: 'Grave',    fill: 'var(--bm-severe)',   stroke: 'var(--state-alert)', badge: 'crimson' },
-  { id: 'excessive', label: 'Excesivo', fill: 'var(--bm-excessive)',stroke: 'var(--state-alert)', badge: 'crimson' }
+  { id: 'none',      label: 'Óptimo',   fill: 'var(--bm-idle)',      stroke: 'var(--bm-stroke)',   badge: '' },
+  { id: 'mild',      label: 'Leve',     fill: 'var(--bm-mild)',      stroke: 'var(--state-warn)',  badge: 'amber' },
+  { id: 'moderate',  label: 'Moderado', fill: 'var(--bm-moderate)',  stroke: 'var(--state-warn)',  badge: 'amber' },
+  { id: 'severe',    label: 'Grave',    fill: 'var(--bm-severe)',    stroke: 'var(--state-alert)', badge: 'crimson' },
+  { id: 'excessive', label: 'Excesivo', fill: 'var(--bm-excessive)', stroke: 'var(--state-alert)', badge: 'crimson' }
 ];
 
-const MUSCLE_KEYS = [
+export const MUSCLE_KEYS = [
   'chest', 'shoulders', 'biceps', 'abdominals', 'quadriceps',
   'lats', 'middle back', 'triceps', 'lower back', 'glutes', 'hamstrings', 'calves'
 ];
@@ -64,101 +65,62 @@ export function computeMuscleRecovery(workouts, userFatigue = {}) {
   return stats;
 }
 
-export function renderBodyMapSVG(recovery, selectedMuscle = 'chest', compact = false) {
+export function renderBodyMapSVG(recovery = {}, selectedMuscle = 'chest', compact = false, opts = {}) {
+  const isSelect = opts.mode === 'select';
+  const selSet = new Set(Array.isArray(opts.selectedMuscles) ? opts.selectedMuscles : []);
+  const warnSet = new Set(Array.isArray(opts.warningMuscles) ? opts.warningMuscles : []);
+
   const part = (m, shape) => {
     const e = recovery[m];
-    const sel = selectedMuscle === m;
-    const fill = e?.fill || 'var(--bm-idle)';
-    const stroke = sel ? 'var(--accent-primary)' : (e?.stroke || 'var(--bm-stroke)');
-    const sw = sel ? 2 : 1.05;
-    return `<g class="bm-muscle ${sel ? 'is-selected' : ''}" data-muscle="${m}" role="button" tabindex="0" aria-label="${e?.label || m}: ${e?.levelLabel || 'Óptimo'}" style="cursor:pointer">
+    const active = isSelect ? selSet.has(m) : (selectedMuscle === m);
+    const warned = isSelect && warnSet.has(m);
+    const fill = isSelect
+      ? (warned ? 'var(--state-alert-bg)' : (active ? 'var(--accent-primary)' : 'var(--bm-idle)'))
+      : (e?.fill || 'var(--bm-idle)');
+    const stroke = isSelect
+      ? (warned ? 'var(--state-alert)' : (active ? 'var(--accent-primary)' : 'var(--bm-stroke)'))
+      : (active ? 'var(--accent-primary)' : (e?.stroke || 'var(--bm-stroke)'));
+    const sw = active || warned ? 1.9 : 0.9;
+    const aria = isSelect
+      ? `${MUSCLE_LABELS[m] || m}: ${active ? 'seleccionado' : 'no seleccionado'}`
+      : `${e?.label || m}: ${e?.levelLabel || 'Óptimo'}`;
+    return `<g class="bm-muscle" data-muscle="${m}" role="button" tabindex="0" aria-pressed="${active}" aria-label="${aria}" style="cursor:pointer">
       ${shape.replaceAll('__F__', fill).replaceAll('__S__', stroke).replaceAll('__W__', String(sw))}
     </g>`;
   };
 
-  const frontSilhouette = `
-    <g fill="var(--bm-body)" stroke="var(--bm-outline)" stroke-width="1.2">
-      <ellipse cx="90" cy="40" rx="13.5" ry="16.5"/>
-      <path d="M81 55v9c0 2-6 4-15 7-11 4-17 11-20 26l-8 44c-1 6-2 13 0 18l3 9c1 2 5 2 6-1l1-9 5-28 5-22 3 34c-2 20-3 46-2 72l2 52c0 8 11 8 12 0l5-52 3-18 3 18 5 52c1 8 12 8 12 0l2-52c1-26 0-52-2-72l3-34 5 22 5 28 1 9c1 3 5 3 6 1l3-9c2-5 1-12 0-18l-8-44c-3-15-9-22-20-26-9-3-15-5-15-7v-9z"/>
-    </g>`;
-
-  const backSilhouette = `
-    <g fill="var(--bm-body)" stroke="var(--bm-outline)" stroke-width="1.2">
-      <ellipse cx="270" cy="40" rx="13.5" ry="16.5"/>
-      <path d="M261 55v9c0 2-6 4-15 7-11 4-17 11-20 26l-8 44c-1 6-2 13 0 18l3 9c1 2 5 2 6-1l1-9 5-28 5-22 3 34c-2 20-3 46-2 72l2 52c0 8 11 8 12 0l5-52 3-18 3 18 5 52c1 8 12 8 12 0l2-52c1-26 0-52-2-72l3-34 5 22 5 28 1 9c1 3 5 3 6 1l3-9c2-5 1-12 0-18l-8-44c-3-15-9-22-20-26-9-3-15-5-15-7v-9z"/>
-    </g>`;
-
-  const maxW = compact ? 270 : 380;
+  const w = compact ? 260 : 310;
+  const h = compact ? 216 : 258;
 
   return `
-    <svg class="bodymap-svg" viewBox="0 0 360 300" style="width:100%;max-width:${maxW}px;height:auto;display:block;margin:0 auto" role="img" aria-label="Mapa muscular interactivo anterior y posterior">
-      <text x="90" y="16" text-anchor="middle" fill="var(--text-secondary)" font-size="10" font-weight="600" letter-spacing="1.4" font-family="var(--font-sans)">ANTERIOR</text>
-      <text x="270" y="16" text-anchor="middle" fill="var(--text-secondary)" font-size="10" font-weight="600" letter-spacing="1.4" font-family="var(--font-sans)">POSTERIOR</text>
-      <line x1="180" y1="24" x2="180" y2="288" stroke="var(--border-hairline)" stroke-dasharray="3 5" stroke-width="1"/>
+    <svg class="bodymap-svg" viewBox="0 0 320 265" style="width:100%;max-width:${w}px;height:${h}px;display:block;margin:0 auto" role="img" aria-label="Mapa muscular anterior y posterior">
+      <text x="80" y="14" text-anchor="middle" fill="var(--text-secondary)" font-size="8.5" letter-spacing="2" font-family="var(--font-sans)">ANTERIOR</text>
+      <text x="240" y="14" text-anchor="middle" fill="var(--text-secondary)" font-size="8.5" letter-spacing="2" font-family="var(--font-sans)">POSTERIOR</text>
 
-      ${frontSilhouette}
-      ${backSilhouette}
+      <!-- ANTERIOR (geometría exacta commit 650259f) -->
+      <circle cx="80" cy="36" r="11" fill="var(--bm-body)" stroke="var(--bm-stroke)" stroke-width="0.9"/>
+      <path d="M74 47 L86 47 L88 56 L72 56 Z" fill="var(--bm-body)" stroke="var(--bm-stroke)" stroke-width="0.7"/>
+      ${part('chest', '<path d="M59 58 L79 58 L79 81 L58 84 L54 70 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><path d="M101 58 L81 58 L81 81 L102 84 L106 70 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/>')}
+      ${part('shoulders', '<path d="M57 57 L45 63 L41 79 L52 81 L56 68 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><path d="M103 57 L115 63 L119 79 L108 81 L104 68 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/>')}
+      ${part('biceps', '<path d="M41 81 L51 82 L47 110 L36 108 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><path d="M119 81 L109 82 L113 110 L124 108 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><path d="M36 112 L46 113 L41 138 L33 136 Z" fill="__F__" stroke="__S__" stroke-width="__W__" opacity="0.65"/><path d="M124 112 L114 113 L119 138 L127 136 Z" fill="__F__" stroke="__S__" stroke-width="__W__" opacity="0.65"/>')}
+      ${part('abdominals', '<path d="M62 86 L98 86 L94 128 L66 128 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><line x1="80" y1="86" x2="80" y2="128" stroke="var(--bg-card)" stroke-width="1"/><line x1="64" y1="100" x2="96" y2="100" stroke="var(--bg-card)" stroke-width="0.9"/><line x1="65" y1="114" x2="95" y2="114" stroke="var(--bg-card)" stroke-width="0.9"/>')}
+      <path d="M64 130 L96 130 L88 144 L72 144 Z" fill="var(--bm-body)" stroke="var(--bm-stroke)" stroke-width="0.7"/>
+      ${part('quadriceps', '<path d="M58 134 L77 146 L74 196 L59 194 L55 162 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><path d="M102 134 L83 146 L86 196 L101 194 L105 162 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/>')}
+      ${part('calves', '<path d="M60 201 L73 201 L71 242 L61 242 Z" fill="__F__" stroke="__S__" stroke-width="__W__" opacity="0.7"/><path d="M100 201 L87 201 L89 242 L99 242 Z" fill="__F__" stroke="__S__" stroke-width="__W__" opacity="0.7"/>')}
 
-      <!-- ANTERIOR MÚSCULOS -->
-      ${part('shoulders', `
-        <path d="M62 72c-7 2-12 9-12 19 3 2 9 1 13-3 2-5 3-11-1-16z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <path d="M118 72c7 2 12 9 12 19-3 2-9 1-13-3-2-5-3-11 1-16z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-      `)}
-      ${part('chest', `
-        <path d="M66 72c7-3 16-2 23 1v24c-6 4-17 4-24 0-3-7-2-18 1-25z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <path d="M114 72c-7-3-16-2-23 1v24c6 4 17 4 24 0 3-7 2-18-1-25z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-      `)}
-      ${part('biceps', `
-        <path d="M49 94c-3 10-4 22-3 31 4 2 8 1 11-2 2-9 3-20 1-29z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <path d="M131 94c3 10 4 22 3 31-4 2-8 1-11-2-2-9-3-20-1-29z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-      `)}
-      ${part('abdominals', `
-        <path d="M72 103h36c2 15 1 32-3 46-4 5-26 5-30 0-4-14-5-31-3-46z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <line x1="90" y1="104" x2="90" y2="151" stroke="var(--bg-card)" stroke-width="1.3"/>
-        <line x1="73" y1="119" x2="107" y2="119" stroke="var(--bg-card)" stroke-width="1.1"/>
-        <line x1="74" y1="135" x2="106" y2="135" stroke="var(--bg-card)" stroke-width="1.1"/>
-      `)}
-      ${part('quadriceps', `
-        <path d="M64 156c6 1 16 4 23 12 2 18 0 36-4 54-5 3-13 2-17-2-6-20-7-42-2-64z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <path d="M116 156c-6 1-16 4-23 12-2 18 0 36 4 54 5 3 13 2 17-2 6-20 7-42 2-64z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-      `)}
-      ${part('calves', `
-        <path d="M68 232c5-2 10-1 14 2 1 14 0 28-3 42-4 2-7 1-10-1-3-14-3-29-1-43z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <path d="M112 232c-5-2-10-1-14 2-1 14 0 28 3 42 4 2 7 1 10-1 3-14 3-29 1-43z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-      `)}
+      <!-- POSTERIOR (geometría exacta commit 650259f) -->
+      <circle cx="240" cy="36" r="11" fill="var(--bm-body)" stroke="var(--bm-stroke)" stroke-width="0.9"/>
+      <path d="M234 47 L246 47 L248 56 L232 56 Z" fill="var(--bm-body)" stroke="var(--bm-stroke)" stroke-width="0.7"/>
+      ${part('middle back', '<path d="M225 56 L255 56 L252 84 L228 84 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/>')}
+      ${part('lats', '<path d="M214 68 L227 68 L227 104 L217 98 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><path d="M266 68 L253 68 L253 104 L263 98 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/>')}
+      ${part('shoulders', '<path d="M216 57 L205 63 L201 79 L212 80 L215 68 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><path d="M264 57 L275 63 L279 79 L268 80 L265 68 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/>')}
+      ${part('triceps', '<path d="M201 81 L211 82 L207 110 L196 108 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><path d="M279 81 L269 82 L273 110 L284 108 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/>')}
+      ${part('lower back', '<path d="M226 86 L254 86 L251 124 L229 124 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><line x1="240" y1="86" x2="240" y2="124" stroke="var(--bg-card)" stroke-width="1"/>')}
+      ${part('glutes', '<path d="M217 126 L239 126 L238 152 L215 148 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><path d="M263 126 L241 126 L242 152 L265 148 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/>')}
+      ${part('hamstrings', '<path d="M217 154 L237 154 L235 196 L219 194 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><path d="M263 154 L243 154 L245 196 L261 194 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/>')}
+      ${part('calves', '<path d="M219 201 L234 201 L232 242 L221 242 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/><path d="M261 201 L246 201 L248 242 L259 242 Z" fill="__F__" stroke="__S__" stroke-width="__W__"/>')}
 
-      <!-- POSTERIOR MÚSCULOS -->
-      ${part('shoulders', `
-        <path d="M242 72c-7 2-12 9-12 19 3 2 9 1 13-3 2-5 3-11-1-16z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <path d="M298 72c7 2 12 9 12 19-3 2-9 1-13-3-2-5-3-11 1-16z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-      `)}
-      ${part('middle back', `
-        <path d="M254 68c8-3 24-3 32 0l4 20c-4 14-12 19-20 19s-16-5-20-19l4-20z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-      `)}
-      ${part('lats', `
-        <path d="M243 87c3 0 8 12 12 26l-2 14c-7-7-11-22-10-40z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <path d="M297 87c-3 0-8 12-12 26l2 14c7-7 11-22 10-40z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-      `)}
-      ${part('triceps', `
-        <path d="M229 94c-3 10-4 22-3 31 4 2 8 1 11-2 2-9 3-20 1-29z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <path d="M311 94c3 10 4 22 3 31-4 2-8 1-11-2-2-9-3-20-1-29z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-      `)}
-      ${part('lower back', `
-        <path d="M255 112h30c2 12 1 24-2 32-8 4-18 4-26 0-3-8-4-20-2-32z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <line x1="270" y1="113" x2="270" y2="145" stroke="var(--bg-card)" stroke-width="1.2"/>
-      `)}
-      ${part('glutes', `
-        <path d="M244 148c7-3 18-3 25 2v23c-7 5-19 5-27-1-3-8-2-17 2-24z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <path d="M296 148c-7-3-18-3-25 2v23c7 5 19 5 27-1 3-8 2-17-2-24z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-      `)}
-      ${part('hamstrings', `
-        <path d="M246 177c6 1 15 1 21 0 1 15 0 31-4 45-5 3-11 2-15-1-5-14-5-30-2-44z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <path d="M294 177c-6 1-15 1-21 0-1 15 0 31 4 45 5 3 11 2 15-1 5-14 5-30 2-44z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-      `)}
-      ${part('calves', `
-        <path d="M248 232c5-2 10-1 14 2 1 14 0 28-3 42-4 2-7 1-10-1-3-14-3-29-1-43z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-        <path d="M292 232c-5-2-10-1-14 2-1 14 0 28 3 42 4 2 7 1 10-1 3-14 3-29 1-43z" fill="__F__" stroke="__S__" stroke-width="__W__"/>
-      `)}
+      <line x1="160" y1="22" x2="160" y2="250" stroke="var(--border-hairline)" stroke-dasharray="2 4" stroke-width="0.9"/>
     </svg>
   `;
 }

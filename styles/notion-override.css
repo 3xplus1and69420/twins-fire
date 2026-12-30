@@ -1158,3 +1158,149 @@ body.auth-locked .voice-sheet-backdrop {
   color: var(--text-primary);
   font-weight: 600;
 }
+
+/* 5 pills de fatiga SIEMPRE en una sola fila compacta (sin "Excesivo" huérfano) */
+.fatigue-pills {
+  display: flex;
+  flex-wrap: nowrap !important;
+  gap: 5px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.fatigue-pills::-webkit-scrollbar { display: none; }
+.fatigue-pills .f-pill {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  text-align: center;
+  padding: 7px 9px;
+  min-height: 38px;
+  font-size: 12px;
+}
+
+/* Rutina v4: CTA central Nueva rutina + Wizard + GIFs + Tutorial Duolingo */
+.rt-hero-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rt-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 20px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.rt-ex-gif-toggle { margin-top: 6px; }
+.rt-ex-gif-toggle summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+  list-style: none;
+}
+.rt-ex-gif-toggle summary::-webkit-details-marker { display: none; }
+.rt-ex-gif-toggle[open] summary { border-color: var(--accent-primary); color: var(--text-primary); }
+.rt-gif-box {
+  margin-top: 8px;
+  max-width: 240px;
+  padding: 6px;
+  border-radius: var(--radius-block);
+  background: #FFFFFF;
+  border: 1px solid var(--border-hairline);
+}
+.rt-gif-box img { width: 100%; height: auto; display: block; border-radius: 8px; }
+
+/* Wizard Nueva rutina (paso a paso iOS + Notion) */
+.rw-steps { display: flex; gap: 5px; margin-bottom: 12px; }
+.rw-step-dot { flex: 1; height: 3px; border-radius: 999px; background: var(--border-hairline); }
+.rw-step-dot.done, .rw-step-dot.active { background: var(--accent-primary); }
+.rw-day-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.rw-day-tabs::-webkit-scrollbar { display: none; }
+.rw-day-tab {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-grouped);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rw-day-tab.active { border-color: var(--accent-primary); background: var(--bg-hover); color: var(--text-primary); font-weight: 600; }
+.rw-muscle-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.rw-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 12px;
+  text-align: center;
+}
+.rw-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent-primary);
+  animation: rwSpin 0.7s linear infinite;
+}
+@keyframes rwSpin { to { transform: rotate(360deg); } }
+
+/* Tutorial interactivo estilo Duolingo */
+.tut-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: rgba(0, 0, 0, 0.56);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+}
+.tut-spotlight {
+  position: fixed;
+  z-index: 9501;
+  border-radius: 12px;
+  box-shadow: 0 0 0 3px var(--accent-primary), 0 0 0 9999px rgba(0, 0, 0, 0.56);
+  pointer-events: none;
+  transition: all 240ms var(--ease-spring);
+}
+.tut-card {
+  position: fixed;
+  z-index: 9502;
+  left: 50%;
+  bottom: max(20px, calc(var(--safe-bottom) + 16px));
+  transform: translateX(-50%);
+  width: min(390px, calc(100vw - 24px));
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sheet);
+  padding: 16px;
+  box-shadow: var(--shadow-sheet);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tut-dots { display: flex; gap: 6px; }
+.tut-dots i { width: 16px; height: 3px; border-radius: 999px; background: var(--border-strong); }
+.tut-dots i.active { background: var(--accent-primary); width: 24px; }
+@media (prefers-reduced-motion: reduce) {
+  .rw-spinner { animation: none; }
+  .tut-spotlight { transition: none; }
+}
