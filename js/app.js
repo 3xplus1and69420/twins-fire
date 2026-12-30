@@ -6,6 +6,7 @@ import { computeTargets, calcItemMacros, calcPlateSummary, evaluatePlateAdvice, 
 import { renderPlateSVG, renderLineChartSVG } from './charts.js';
 import { computeMuscleRecovery, renderBodyMapSVG } from './body-map.js';
 import { renderSimpleHome, renderSimpleRoutine, renderDragNutrition, renderFatiguePanel } from './views-v2.js';
+import { renderDoubtsView } from './views/doubts.js';
 import { migrateState, normalizeSet, calcSetVolume, calcSideAsymmetry, workoutsToCSV, mealsToCSV } from './domain.js';
 import { startTimer, adjustTimer, togglePauseTimer, cancelTimer, restoreTimer, bindTimerLifecycle, setTimerPrefs, vibrate, playCue, isTimerActive } from './timer.js';
 import { playSound, setFeedbackPrefs } from './feedback.js';
@@ -35,6 +36,8 @@ let activeSetIdx = 0;
 let showVariantMenu = false;
 let showTechGif = false;
 let showAdvRoutine = false;
+let doubtsChar = 'cooper';
+let doubtsExId = 'Dumbbell_Bench_Press';
 let codeAuthEnabled = false;
 let pendingSyncCount = 0;
 let lastBobWarnKey = '';
@@ -330,6 +333,15 @@ function render() {
     setSelectedDay: (i) => { selectedDayIdx = i; },
     getShowAdvanced: () => showAdvRoutine,
     setShowAdvanced: (v) => { showAdvRoutine = v; },
+    getDoubtsChar: () => doubtsChar,
+    setDoubtsChar: (c) => { doubtsChar = c; },
+    getDoubtsExId: () => doubtsExId,
+    setDoubtsExId: (id) => { doubtsExId = id; },
+    openDoubts: (char = 'cooper', exId = '') => {
+      doubtsChar = char;
+      if (exId) doubtsExId = exId;
+      setView('doubts');
+    },
     clearDraft: () => { workoutDraft = null; activeWorkoutExIdx = 0; activeSetIdx = 0; persistDraft(); },
     pendingDraft: !workoutDraft ? pendingDraft : null,
     resumeDraft: () => {
@@ -381,6 +393,7 @@ function render() {
   else if (currentView === 'routine') renderSimpleRoutine(baseCtx);
   else if (currentView === 'workout') renderWorkout();
   else if (currentView === 'analytics') renderAnalytics();
+  else if (currentView === 'doubts') renderDoubtsView(baseCtx);
   else if (currentView === 'nutrition') renderDragNutrition(baseCtx);
   else if (currentView === 'leagues') renderLeagues();
   else if (currentView === 'admin') {
@@ -655,6 +668,21 @@ function renderAnalytics() {
   }));
 }
 
+function getVariantCards(exercise) {
+  const samePat = CURATED_EXERCISES.filter((e) => e.pat === exercise.pat);
+  const sameMuscle = CURATED_EXERCISES.filter((e) => e.m === exercise.m && e.pat !== exercise.pat);
+  const current = CURATED_EXERCISES.find((e) => e.id === exercise.id) || { id: exercise.id, n: exercise.n, e: exercise.e, m: exercise.m, pat: exercise.pat, rest: exercise.rest, cardio: exercise.cardio };
+  const eqSet = new Set(state.profile.equipment || ['calisthenics']);
+  const ordered = [current, ...samePat, ...sameMuscle]
+    .filter((x, i, arr) => arr.findIndex((y) => y.id === x.id) === i)
+    .sort((a, b) => {
+      if (a.id === exercise.id) return -1;
+      if (b.id === exercise.id) return 1;
+      return (eqSet.has(b.e) ? 1 : 0) - (eqSet.has(a.e) ? 1 : 0);
+    });
+  return ordered.slice(0, 4);
+}
+
 function renderWorkout() {
   const draft = ensureWorkoutDraft(selectedDayIdx);
   const unit = state.profile.unit || 'kg';
@@ -746,6 +774,13 @@ function renderWorkout() {
 
     ${asym.pct > 15 ? renderMascotPill('cooper', `Asimetría ${asym.pct}% (${asym.weaker === 'L' ? 'izq.' : 'der.'} menor)`, getCooperCue(ex, { isUnilateral: true, asymmetryPct: asym.pct }), esc, { open: true }) : ''}
     ${bobRisk ? renderMascotPill('bob', bobRisk.title, bobRisk.message, esc, { open: true }) : ''}
+
+    <!-- Barra visible de los 3 personajes (acceso directo a biomecánica, ciencia y riesgos) -->
+    <div class="row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap">
+      <button type="button" class="btn btn-sm btn-ghost" id="wkAskCooper">Cooper · Técnica</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="wkAskHarry">Harry · Ciencia</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="wkAskBob">Bob · Riesgos</button>
+    </div>
 
     <!-- Minimal horizontal exercise stepper -->
     <div class="ex-stepper">
@@ -1030,6 +1065,9 @@ function renderWorkout() {
   document.getElementById('toggleTechBtn')?.addEventListener('click', () => {
     showTechGif = !showTechGif; renderWorkout();
   });
+  document.getElementById('wkAskCooper')?.addEventListener('click', () => { doubtsChar = 'cooper'; doubtsExId = ex.id; setView('doubts'); });
+  document.getElementById('wkAskHarry')?.addEventListener('click', () => { doubtsChar = 'harry'; doubtsExId = ex.id; setView('doubts'); });
+  document.getElementById('wkAskBob')?.addEventListener('click', () => { doubtsChar = 'bob'; doubtsExId = ex.id; setView('doubts'); });
   document.getElementById('toggleVarBtn')?.addEventListener('click', () => {
     showVariantMenu = !showVariantMenu; renderWorkout();
   });
@@ -1426,6 +1464,20 @@ function openMachineLensSheet(draft) {
       st.textContent = 'No se pudo analizar la foto: ' + (err.message || err);
     }
   });
+}
+
+async function refreshCloudData() {
+  if (!cloud.isConfigured(state.cloud)) return;
+  try {
+    cloudSession = await cloud.getSession(state.cloud);
+    if (cloudSession) {
+      myLeagues = await cloud.listMyLeagues(state.cloud);
+      if (myLeagues.length && !activeLeagueId) activeLeagueId = myLeagues[0].id;
+      if (activeLeagueId) leagueBoard = await cloud.getLeaderboard(state.cloud, activeLeagueId, leagueDays);
+    }
+  } catch (err) {
+    console.warn('Cloud refresh:', err);
+  }
 }
 
 function renderLeagues() {

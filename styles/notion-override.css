@@ -898,3 +898,40 @@ body.auth-locked .voice-sheet-backdrop {
   .post-sets-bar { animation: none; }
   .btn:active, .chip:active, .set-chip:active, .nudge-btn:active, .mq-step-btn:active { transform: none; }
 }
+/* Dudas & Biomecánica — 3 personajes siempre visibles */
+.doubts-chars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 680px) {
+  .doubts-chars { grid-template-columns: 1fr; }
+}
+.char-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-block);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  cursor: pointer;
+  min-height: 54px;
+  transition: transform 140ms var(--ease-spring), border-color 180ms ease, background-color 180ms ease;
+}
+.char-card:hover { background: var(--bg-hover); }
+.char-card.active {
+  border-color: var(--accent-primary);
+  background: var(--bg-hover);
+}
+.char-card.char-bob.active { border-color: var(--state-alert); background: var(--state-alert-bg); }
+.char-card:active { transform: scale(0.98); }
+.char-avatar {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

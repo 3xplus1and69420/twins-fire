@@ -7,7 +7,7 @@ import { computeTargets, evaluateDayAdvice, searchOpenFoodFacts } from './nutrit
 import { renderDynamicPlateSVG } from './charts.js';
 import { FATIGUE_LEVELS } from './body-map.js';
 import { ROUTINE_PRESETS, VOICE_QUESTIONS, parseNaturalRoutine, parseSpecialSession } from './voice-wizard.js';
-import { getCooperCue, getHarryNote, detectBobRisk, renderMascotPill } from './mascots.js';
+import { MASCOT_SVGS, getCooperCue, getHarryNote, detectBobRisk, renderMascotPill } from './mascots.js';
 
 const COOK_TYPES = [
   { id: 'raw',     label: 'Crudo / Hervido / Vapor', kcal: 0 },
@@ -208,6 +208,27 @@ export function renderSimpleHome(ctx) {
       </div>
     </div>
 
+    <div class="card card-tight" style="margin-bottom:16px">
+      <div class="card-title" style="margin-bottom:8px">
+        <span>Dudas, biomecánica y ciencia</span>
+        <button type="button" class="btn btn-sm btn-ghost" id="homeOpenDoubts">Abrir guía</button>
+      </div>
+      <div class="grid-3 doubts-chars">
+        <button type="button" class="char-card" data-home-doubt="cooper">
+          <span class="char-avatar">${MASCOT_SVGS.cooper}</span>
+          <div style="text-align:left"><strong>Cooper</strong><div class="small muted">Técnica y GIFs</div></div>
+        </button>
+        <button type="button" class="char-card" data-home-doubt="harry">
+          <span class="char-avatar">${MASCOT_SVGS.harry}</span>
+          <div style="text-align:left"><strong>Harry Truman</strong><div class="small muted">Ciencia / PubMed</div></div>
+        </button>
+        <button type="button" class="char-card" data-home-doubt="bob">
+          <span class="char-avatar">${MASCOT_SVGS.bob}</span>
+          <div style="text-align:left"><strong>Bob</strong><div class="small muted">Alertas y riesgo</div></div>
+        </button>
+      </div>
+    </div>
+
     <div class="card card-tight">
       <div class="advice-item ${dayAdvice[0]?.level || 'info'}" style="border-left-color:var(--crimson-bright)">${esc(dayAdvice[0]?.text || '')}</div>
     </div>
@@ -218,6 +239,8 @@ export function renderSimpleHome(ctx) {
   document.getElementById('homeGoWorkout')?.addEventListener('click', () => onOpenWorkout(idx));
   document.getElementById('homeGoMeal')?.addEventListener('click', () => setView('nutrition'));
   document.getElementById('homeBuildRoutine')?.addEventListener('click', () => setView('routine'));
+  document.getElementById('homeOpenDoubts')?.addEventListener('click', () => ctx.openDoubts?.('cooper'));
+  mainEl.querySelectorAll('[data-home-doubt]').forEach((b) => b.addEventListener('click', () => ctx.openDoubts?.(b.dataset.homeDoubt)));
   document.getElementById('startSpecialBtn')?.addEventListener('click', () => onOpenWorkout(idx));
   document.getElementById('editSpecialFullBtn')?.addEventListener('click', () => {
     ctx.setSelectedDay?.(idx);

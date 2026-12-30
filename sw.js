@@ -1,4 +1,4 @@
-const CACHE_NAME = 'twinsfire-v32';
+const CACHE_NAME = 'twinsfire-v33';
 const MEDIA_CACHE = 'twinsfire-media-v1';
 const MAX_MEDIA_ENTRIES = 80;
 
@@ -31,6 +31,7 @@ const SHELL = [
   './js/body-map.js',
   './js/voice-wizard.js',
   './js/views-v2.js',
+  './js/views/doubts.js',
   './js/machine-lens.js',
   './js/auth-admin.js',
   './js/onboarding.js',
