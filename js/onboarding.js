@@ -103,6 +103,23 @@ function toggleInList(arr, val, noneVal = 'none') {
   return [...cur];
 }
 
+function obSliderHTML({ id, valId, label, value, unit, min, max, step }) {
+  const pct = Math.max(0, Math.min(100, ((Number(value) - Number(min)) / (Number(max) - Number(min))) * 100));
+  return `
+    <div class="ob-slider-wrap">
+      <div class="row-between">
+        <span class="field-lbl">${label}</span>
+        <strong class="ob-slider-val tabular" id="${valId}">${value} ${unit}</strong>
+      </div>
+      <div class="ob-slider-row">
+        <button type="button" class="nudge-btn ob-nudge" data-ob-step="${id}" data-dir="-1" aria-label="Disminuir ${label}">−</button>
+        <input type="range" class="syc-slider ob-range" id="${id}" min="${min}" max="${max}" step="${step}" value="${value}" style="--pct:${pct.toFixed(1)}%" aria-label="${label}">
+        <button type="button" class="nudge-btn ob-nudge" data-ob-step="${id}" data-dir="1" aria-label="Aumentar ${label}">+</button>
+      </div>
+    </div>
+  `;
+}
+
 function chipsHTML(opts, selectedArr, dataAttr, multi = true) {
   const set = new Set(Array.isArray(selectedArr) ? selectedArr : [selectedArr]);
   return `<div class="ob-chips">${opts.map(([v, label]) => `
@@ -238,25 +255,19 @@ export function renderOnboardingScreen({
         <label class="field">Sexo biológico (para cálculo metabólico)
           ${chipsHTML([['male', 'Hombre'], ['female', 'Mujer']], draft.sex, 'data-ob-sex', false)}
         </label>
-        <label class="field">Edad: <strong class="tabular">${draft.age} años</strong>
-          <input type="range" id="obAge" min="14" max="85" step="1" value="${draft.age}">
-        </label>
-        <label class="field">Estatura: <strong class="tabular">${draft.heightCm} cm</strong>
-          <input type="range" id="obHeight" min="140" max="215" step="1" value="${draft.heightCm}">
-        </label>
-        <label class="field">Peso actual: <strong class="tabular">${draft.weightKg} kg</strong>
-          <input type="range" id="obWeight" min="35" max="180" step="0.5" value="${draft.weightKg}">
-        </label>
+        ${obSliderHTML({ id: 'obAge', valId: 'obAgeVal', label: 'Edad', value: draft.age, unit: 'años', min: 14, max: 85, step: 1 })}
+        ${obSliderHTML({ id: 'obHeight', valId: 'obHeightVal', label: 'Estatura', value: draft.heightCm, unit: 'cm', min: 140, max: 215, step: 1 })}
+        ${obSliderHTML({ id: 'obWeight', valId: 'obWeightVal', label: 'Peso actual', value: draft.weightKg, unit: 'kg', min: 35, max: 180, step: 0.5 })}
         <div class="ob-metric-strip">
           <span>IMC estimado: <strong class="tabular" id="obBmiVal">${bmiTxt}</strong></span>
-          <span class="small muted">${whtr ? `Cintura/talla: <strong class="tabular">${whtr}</strong>` : 'Perímetro opcional'}</span>
+          <span class="small muted" id="obWhtrWrap">${whtr ? `Cintura/talla: <strong class="tabular" id="obWhtrVal">${whtr}</strong>` : 'Perímetro opcional'}</span>
         </div>
         <div class="stack" style="gap:6px">
           <div class="row-between">
             <span class="field-lbl">Perímetro de cintura</span>
             <button type="button" class="btn btn-sm btn-ghost" id="obWaistToggle">${draft.knowsWaist ? 'No lo sé ahora' : 'Añadir cintura'}</button>
           </div>
-          ${draft.knowsWaist ? `<input type="range" id="obWaist" min="55" max="145" step="1" value="${draft.waistCm}"><div class="small muted tabular" id="obWaistVal">${draft.waistCm} cm</div>` : ''}
+          ${draft.knowsWaist ? obSliderHTML({ id: 'obWaist', valId: 'obWaistVal', label: 'Cintura', value: draft.waistCm, unit: 'cm', min: 55, max: 145, step: 1 }) : ''}
         </div>
         <label class="field">Sueño habitual por noche
           ${chipsHTML([['<6', '< 6 h'], ['6-7', '6–7 h'], ['7-8', '7–8 h'], ['>8', '> 8 h']], draft.sleepHours, 'data-ob-sleep', false)}
@@ -298,9 +309,7 @@ export function renderOnboardingScreen({
             <button type="button" class="chip ob-chip ${draft.activeDays.includes(i) ? 'active' : ''}" data-ob-day="${i}" aria-pressed="${draft.activeDays.includes(i)}">${dn}</button>
           `).join('')}</div>
         </label>
-        <label class="field">Tiempo real por sesión: <strong class="tabular" id="obMinVal">${draft.sessionMinutes} min</strong>
-          <input type="range" id="obMins" min="20" max="90" step="5" value="${draft.sessionMinutes}">
-        </label>
+        ${obSliderHTML({ id: 'obMins', valId: 'obMinVal', label: 'Tiempo real por sesión', value: draft.sessionMinutes, unit: 'min', min: 20, max: 90, step: 5 })}
         <label class="field">Equipo disponible
           ${chipsHTML(EQUIP_OPTS, draft.equipment, 'data-ob-eq', true)}
         </label>
@@ -397,38 +406,66 @@ export function renderOnboardingScreen({
     else onComplete();
   });
 
-  // Live slider bindings (no full innerHTML rerender during drag!)
-  const updateBmi = () => {
-    const el = root.querySelector('#obBmiVal');
-    if (el) el.textContent = (draft.weightKg / Math.pow(draft.heightCm / 100, 2)).toFixed(1);
+  // Live slider bindings using explicit IDs + −/+ nudge buttons (zero DOM traversal bugs!)
+  const updateBodyMetrics = () => {
+    const bmiEl = root.querySelector('#obBmiVal');
+    if (bmiEl) bmiEl.textContent = (draft.weightKg / Math.pow(draft.heightCm / 100, 2)).toFixed(1);
+    const wWrap = root.querySelector('#obWhtrWrap');
+    if (wWrap) {
+      wWrap.innerHTML = (draft.knowsWaist && draft.heightCm)
+        ? `Cintura/talla: <strong class="tabular" id="obWhtrVal">${(draft.waistCm / draft.heightCm).toFixed(2)}</strong>`
+        : 'Perímetro opcional';
+    }
   };
-  root.querySelector('#obAge')?.addEventListener('input', (e) => {
-    draft.age = Number(e.target.value);
-    e.target.previousElementSibling.querySelector('strong').textContent = `${draft.age} años`;
+
+  const sliderSpecs = {
+    obAge:    { key: 'age',            valId: 'obAgeVal',    unit: 'años' },
+    obHeight: { key: 'heightCm',       valId: 'obHeightVal', unit: 'cm', after: updateBodyMetrics },
+    obWeight: { key: 'weightKg',       valId: 'obWeightVal', unit: 'kg', after: updateBodyMetrics },
+    obWaist:  { key: 'waistCm',        valId: 'obWaistVal',  unit: 'cm', after: updateBodyMetrics },
+    obMins:   { key: 'sessionMinutes', valId: 'obMinVal',    unit: 'min' }
+  };
+
+  const applySliderVal = (id, nextRaw) => {
+    const spec = sliderSpecs[id];
+    const inp = root.querySelector(`#${id}`);
+    if (!spec || !inp) return;
+    const min = Number(inp.min);
+    const max = Number(inp.max);
+    const stepVal = Number(inp.step) || 1;
+    const clamped = Math.min(max, Math.max(min, Number(nextRaw)));
+    const rounded = Math.round(clamped / stepVal) * stepVal;
+    const val = Number.isInteger(stepVal) ? Math.round(rounded) : Math.round(rounded * 10) / 10;
+    inp.value = String(val);
+    const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+    inp.style.setProperty('--pct', `${pct.toFixed(1)}%`);
+    draft[spec.key] = val;
+    const out = root.querySelector(`#${spec.valId}`);
+    if (out) out.textContent = `${val} ${spec.unit}`;
+    if (spec.after) spec.after();
+  };
+
+  Object.keys(sliderSpecs).forEach((id) => {
+    const inp = root.querySelector(`#${id}`);
+    if (!inp) return;
+    inp.addEventListener('input', (e) => applySliderVal(id, e.target.value));
+    inp.addEventListener('change', (e) => applySliderVal(id, e.target.value));
   });
-  root.querySelector('#obHeight')?.addEventListener('input', (e) => {
-    draft.heightCm = Number(e.target.value);
-    e.target.previousElementSibling.querySelector('strong').textContent = `${draft.heightCm} cm`;
-    updateBmi();
+
+  root.querySelectorAll('[data-ob-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.obStep;
+      const inp = root.querySelector(`#${id}`);
+      if (!inp) return;
+      const stepVal = Number(inp.step) || 1;
+      const dir = Number(btn.dataset.dir) || 1;
+      applySliderVal(id, Number(inp.value) + dir * stepVal);
+    });
   });
-  root.querySelector('#obWeight')?.addEventListener('input', (e) => {
-    draft.weightKg = Number(e.target.value);
-    e.target.previousElementSibling.querySelector('strong').textContent = `${draft.weightKg} kg`;
-    updateBmi();
-  });
-  root.querySelector('#obWaist')?.addEventListener('input', (e) => {
-    draft.waistCm = Number(e.target.value);
-    const wv = root.querySelector('#obWaistVal');
-    if (wv) wv.textContent = `${draft.waistCm} cm`;
-  });
+
   root.querySelector('#obWaistToggle')?.addEventListener('click', () => {
     draft.knowsWaist = !draft.knowsWaist;
     onStep(step);
-  });
-  root.querySelector('#obMins')?.addEventListener('input', (e) => {
-    draft.sessionMinutes = Number(e.target.value);
-    const mv = root.querySelector('#obMinVal');
-    if (mv) mv.textContent = `${draft.sessionMinutes} min`;
   });
 
   // Chip handlers
